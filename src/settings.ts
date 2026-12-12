@@ -3,20 +3,15 @@ import { api, Settings, Appearance } from "./api";
 import { store } from "./state";
 import { h, modal, field, select, toast, confirmDialog } from "./ui";
 import { icon } from "./icons";
+import { modelPicker } from "./models";
 import { THEMES, applyAppearance, DEFAULT_APPEARANCE } from "./themes";
 import { configureTerminals } from "./terminals";
 import { ACTIONS, ActionId, comboFor, comboFromEvent, pretty, setOverrides } from "./keys";
 
-const MODELS = ["opus", "sonnet", "haiku", "opusplan"];
-const EFFORTS: [string, string][] = [["", "inherit"], ["low", "low"], ["medium", "medium"], ["high", "high"], ["xhigh", "xhigh"], ["max", "max"]];
+const EFFORTS: [string, string][] = [["", "Inherit"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Extra high"], ["max", "Max"]];
 const nn = (s: string) => (s.trim() === "" ? null : s.trim());
 const split = (v: string) => (v.trim() ? v.trim().split(/\s+/) : []);
 
-function combo(value: string | null, placeholder: string, options: string[]) {
-  const id = "dl-" + Math.random().toString(36).slice(2);
-  const input = h("input", { type: "text", value: value ?? "", placeholder, list: id, spellcheck: false });
-  return { el: h("span", { class: "combo" }, input, h("datalist", { id }, ...options.map((m) => h("option", { value: m })))), get: () => nn(input.value), input };
-}
 const check = (v: boolean, label: string, hint: string, onChange?: (v: boolean) => void) => {
   const input = h("input", { type: "checkbox", checked: v });
   if (onChange) input.addEventListener("change", () => onChange(input.checked));
@@ -103,14 +98,14 @@ export function settingsDialog(startTab = "general") {
     } }, "Reset appearance to defaults")));
 
   // ---- Models & tokens
-  const dModel = combo(s.defaults.model, "Claude's default", MODELS);
-  const dEffort = select(EFFORTS, s.defaults.effort ?? "");
+  const dModel = modelPicker(s.defaults.model, "Claude's default");
+  const dEffort = select([["", "Claude's default"], ...EFFORTS.slice(1)], s.defaults.effort ?? "");
   const dMode = select([["normal", "Normal"], ["auto", "Auto"], ...(s.allowDangerous ? [["dangerous", "Skip permissions"] as [string, string]] : [])], s.defaults.permissionMode);
   const tsOn = check(s.tokenSaver.enabled, "Enable role-based routing", "Sessions with a role use that role's model/effort unless they set their own.");
   const roleRows = h("div", { class: "roles" });
   const addRole = (name: string, model: string | null, effort: string | null) => {
     const n = h("input", { type: "text", value: name, placeholder: "role", spellcheck: false });
-    const mm = combo(model, "inherit", MODELS);
+    const mm = modelPicker(model);
     const e = select(EFFORTS, effort ?? "");
     const row = h("div", { class: "role-row" }, n, mm.el, e, h("button", { class: "icon-btn", title: "Remove", type: "button", onClick: () => row.remove() }, icon("x", 14)));
     (row as any)._get = () => [n.value.trim().toLowerCase(), { model: mm.get(), effort: nn(e.value) }];

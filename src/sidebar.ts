@@ -9,6 +9,7 @@ import { settingsDialog } from "./settings";
 import { openPalette } from "./palette";
 import { clearTerm, disposeTerm } from "./terminals";
 import { comboFor, pretty } from "./keys";
+import { modelMenu, claudeMenu } from "./models";
 
 const run = (p: Promise<unknown>) => p.catch((e) => toast(errMsg(e), "error", 7000));
 let filter = "";
@@ -61,6 +62,10 @@ export function sessionMenu(s: SessionSpec): MenuItem[] {
       else promptDialog("Rename session", "Name", s.name).then((v) => v && run(renameSession(s, v)));
     } },
     { label: "Session settings…", icon: "settings", onClick: () => sessionSettingsDialog(s.id) },
+    ...(s.kind === "claude" ? [
+      { label: "Model", icon: "bolt", submenu: modelMenu(s) },
+      { label: "Claude", icon: "layers", submenu: claudeMenu(s) },
+    ] : []),
     { sep: true },
     st.running ? { label: "Stop", icon: "stop", onClick: () => run(api.stop(s.id)) } : { label: "Start", icon: "play", onClick: () => run(api.start(s.id)) },
     { label: s.kind === "claude" ? "Restart (resume conversation)" : "Restart", icon: "restart", onClick: () => run(api.restart(s.id, false)) },

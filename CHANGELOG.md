@@ -4,6 +4,16 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+- Click a pane's model chip to switch that session's model: Nebulon restarts Claude with `--model` and resumes the same conversation. It never edits your global Claude settings (Claude's own `/model` saves the choice as your default).
+- Default-model switcher in the status bar.
+- Pane buttons for `/usage` and a Claude menu (`/usage`, `/context`, `/status`, `/compact`), also in the session's right-click menu.
+- Model picker (Opus, Sonnet, Haiku, Opus plan, Custom…) in every form instead of a free-text box.
+
+### Fixed
+- Uneven spacing in the New session and Session settings dialogs; inputs and selects now share one height; permission cards sit in a 2×2 grid.
+- The model chip stays visible in narrow cluster panes; secondary pane buttons move to the ⋯ menu instead of being clipped.
+
 ## [0.1.0] - 2026-12-12
 
 ### Added

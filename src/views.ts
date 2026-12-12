@@ -7,6 +7,16 @@ import { getTerm, scheduleFit, focusTerm } from "./terminals";
 import { sessionMenu, statusDot, inlineRename, renameSession, clusterMenu } from "./sidebar";
 import { forwardDialog, sessionSettingsDialog, newSessionDialog, templatesDialog } from "./dialogs";
 import { comboFor, pretty } from "./keys";
+import { modelMenu, claudeMenu, claudeCommand, defaultModelMenu, modelLabel } from "./models";
+
+/** Open a menu under (or, with `above`, over) the clicked element. */
+const menuAt = (e: MouseEvent, items: Parameters<typeof contextMenu>[2], above = false) => {
+  e.stopPropagation();
+  const b = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  contextMenu(Math.max(4, b.left), b.bottom + 4, items);
+  const m = document.querySelector<HTMLElement>(".menu.root");
+  if (above && m) m.style.top = `${Math.max(4, b.top - m.offsetHeight - 6)}px`;
+};
 
 const run = (p: Promise<unknown>) => p.catch((e) => toast(errMsg(e), "error", 7000));
 const panes = new Map<string, HTMLElement>();
@@ -17,7 +27,8 @@ function chips(s: SessionSpec) {
   const out: (HTMLElement | null)[] = [];
   if (s.role && a.showRoleChip) out.push(h("span", { class: "chip role" }, s.role));
   if (s.kind === "claude" && r) {
-    if (a.showModelChip) out.push(h("span", { class: "chip model", title: `model from ${r.modelSource}${r.effort ? `, effort from ${r.effortSource}` : ""}` }, `${r.model ?? "default"}${r.effort ? ` · ${r.effort}` : ""}`));
+    if (a.showModelChip) out.push(h("button", { class: "chip model", type: "button", "aria-label": "Switch model", onClick: (e: MouseEvent) => menuAt(e, modelMenu(s)) },
+      `${r.model ?? "default"}${r.effort ? ` · ${r.effort}` : ""}`, icon("chevron", 10)));
     if (r.mode === "dangerous") out.push(h("span", { class: "chip mode dangerous", title: `skip-permissions (${r.modeSource})` }, icon("warn", 11), "SKIP PERMISSIONS"));
     else if (a.showModeChip) out.push(h("span", { class: `chip mode ${r.mode}`, title: `permission mode (${r.modeSource})` }, r.mode));
   }
@@ -43,8 +54,10 @@ function paneHead(s: SessionSpec, inCluster: boolean) {
     h("span", { class: "tools" },
       st.running ? btn("stop", "Stop", () => run(api.stop(s.id))) : btn("play", "Start", () => run(api.start(s.id)), "go"),
       btn("restart", s.kind === "claude" ? "Restart (resumes conversation)" : "Restart", () => run(api.restart(s.id, false))),
-      btn("send", `Forward output (${pretty(comboFor("forward"))})`, () => forwardDialog(s.id)),
-      btn("settings", "Session settings", () => sessionSettingsDialog(s.id)),
+      s.kind === "claude" ? btn("gauge", "Usage & limits (/usage)", () => claudeCommand(s, "/usage"), "opt") : null,
+      s.kind === "claude" ? btn("layers", "Claude commands", (e) => { const b = (e.currentTarget as HTMLElement).getBoundingClientRect(); contextMenu(b.right - 240, b.bottom + 4, claudeMenu(s)); }, "opt") : null,
+      btn("send", `Forward output (${pretty(comboFor("forward"))})`, () => forwardDialog(s.id), "opt"),
+      btn("settings", "Session settings", () => sessionSettingsDialog(s.id), "opt"),
       inCluster ? btn("maximize", "Focus this session", () => store.setView({ kind: "session", id: s.id }))
         : s.clusterId ? btn("grid", "Back to cluster view", () => store.setView({ kind: "cluster", id: s.clusterId! })) : null,
       btn("more", "More", (e) => { const b = (e.currentTarget as HTMLElement).getBoundingClientRect(); contextMenu(b.right - 220, b.bottom + 4, sessionMenu(s)); })),
@@ -176,7 +189,9 @@ export function renderStatusBar(root: HTMLElement) {
     item("waiting", `${waiting} need${waiting === 1 ? "s" : ""} you`, waiting > 0),
     item("errored", `${errored} error${errored === 1 ? "" : "s"}`, errored > 0),
     h("span", { class: "spacer" }),
-    h("span", { class: "sb-item", title: "Token saver: role-based model routing" }, icon("bolt", 12), ts ? "Token saver on" : "Token saver off"),
+    h("button", { class: "sb-item sb-btn", title: "Default model for new and restarted sessions. Click to change.", onClick: (e: MouseEvent) => menuAt(e, defaultModelMenu(), true) },
+      icon("bolt", 12), `Default: ${modelLabel(store.ws.settings.defaults.model)}`),
+    h("span", { class: "sb-item", title: "Token saver: role-based model routing" }, ts ? "Token saver on" : "Token saver off"),
     h("span", { class: "sb-item" }, h("kbd", {}, pretty(comboFor("palette"))), "Commands"));
 }
 

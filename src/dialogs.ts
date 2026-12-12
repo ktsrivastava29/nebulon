@@ -5,18 +5,10 @@ import { store } from "./state";
 import { h, modal, field, select, toast, confirmDialog, errMsg } from "./ui";
 import { selection } from "./terminals";
 import { icon } from "./icons";
+import { modelPicker } from "./models";
 
-const MODELS = ["opus", "sonnet", "haiku", "opusplan"];
-const EFFORTS: [string, string][] = [["", "inherit"], ["low", "low"], ["medium", "medium"], ["high", "high"], ["xhigh", "xhigh"], ["max", "max"]];
+const EFFORTS: [string, string][] = [["", "Inherit"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Extra high"], ["max", "Max"]];
 const nn = (s: string) => (s.trim() === "" ? null : s.trim());
-
-function modelInput(value: string | null, placeholder = "inherit") {
-  const id = "models-" + Math.random().toString(36).slice(2);
-  const wrap = h("span", { class: "combo" },
-    h("input", { type: "text", value: value ?? "", placeholder, list: id, spellcheck: false }),
-    h("datalist", { id }, ...MODELS.map((m) => h("option", { value: m }))));
-  return { el: wrap, get: () => nn((wrap.firstChild as HTMLInputElement).value) };
-}
 
 function roleInput(value: string | null) {
   const id = "roles-" + Math.random().toString(36).slice(2);
@@ -95,17 +87,18 @@ export function newSessionDialog(preset: { clusterId?: string | null; cwd?: stri
   const kind = select([["claude", "Claude Code"], ["shell", "Shell"]], preset.kind ?? "claude");
   const cluster = clusterSelect(preset.clusterId ?? null);
   const role = roleInput(null);
-  const model = modelInput(null);
+  const model = modelPicker(null);
   const effort = select(EFFORTS, "");
   const mode = modeRadios(null, true);
   const prompt = h("textarea", { rows: 3, placeholder: "Optional first prompt, sent once on the first start" });
   const isolate = h("input", { type: "checkbox" });
   const start = h("input", { type: "checkbox", checked: true });
-  const claudeOnly = h("div", { class: "claude-only" },
-    h("div", { class: "grid2" },
-      field("Role", role.el, "Drives token-saver routing"),
-      field("Model", model.el, "Blank = session › role › cluster › default")),
-    h("div", { class: "grid2" }, field("Effort", effort), h("div")),
+  const claudeOnly = h("div", { class: "form claude-only" },
+    h("div", { class: "grid3" },
+      field("Role", role.el),
+      field("Model", model.el),
+      field("Effort", effort)),
+    h("small", { class: "form-hint" }, "Inherit falls back to role routing, then cluster, then Settings → Models. You can also switch a running session's model from its model chip."),
     field("Permission mode", mode.el),
     field("Initial prompt", prompt));
   kind.addEventListener("change", () => claudeOnly.classList.toggle("hidden", kind.value !== "claude"));
@@ -142,7 +135,7 @@ export function sessionSettingsDialog(id: string) {
   const folder = folderInput(s.cwd);
   const cluster = clusterSelect(s.clusterId);
   const role = roleInput(s.role);
-  const model = modelInput(s.model, r?.model ? `inherit (${r.model} · ${r.modelSource})` : "inherit");
+  const model = modelPicker(s.model, r?.model && !s.model ? `Inherit (${r.model} · ${r.modelSource})` : "Inherit");
   const effort = select(EFFORTS, s.effort ?? "");
   const mode = modeRadios(s.permissionMode, true);
   const shell = h("input", { type: "text", value: s.shell ?? "", placeholder: "default shell", spellcheck: false });
@@ -153,9 +146,9 @@ export function sessionSettingsDialog(id: string) {
     field("Name", name),
     field("Folder", folder.el, s.worktree ? `Worktree on branch ${s.worktree.branch}` : undefined),
     field("Cluster", cluster),
-    isClaude ? h("div", {},
-      h("div", { class: "grid2" }, field("Role", role.el), field("Model", model.el)),
-      h("div", { class: "grid2" }, field("Effort", effort), field("Extra claude args", extra)),
+    isClaude ? h("div", { class: "form" },
+      h("div", { class: "grid3" }, field("Role", role.el), field("Model", model.el), field("Effort", effort)),
+      field("Extra claude args", extra),
       field("Permission mode", mode.el),
       field("Initial prompt", prompt, "Only used for a brand-new conversation"),
       h("p", { class: "muted small" }, `Conversation: ${s.claudeSessionId ?? "not started yet"}`))
@@ -184,7 +177,7 @@ export function clusterSettingsDialog(id: string) {
   if (!c) return;
   const name = h("input", { type: "text", value: c.name, spellcheck: false });
   const layout = select([["columns", "Side by side (columns)"], ["rows", "Stacked (rows)"], ["grid", "Grid"]], c.layout);
-  const model = modelInput(c.model);
+  const model = modelPicker(c.model);
   const effort = select(EFFORTS, c.effort ?? "");
   const mode = modeRadios(c.permissionMode, true);
   const body = h("div", { class: "form" },
