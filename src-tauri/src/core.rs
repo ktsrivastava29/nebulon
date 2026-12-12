@@ -715,12 +715,14 @@ impl Core {
                 if resolved.mode == PermissionMode::Dangerous {
                     self.check_dangerous(&settings)?;
                 }
+                let plugin_dir = if settings.shared_skills { crate::skills::plugin_dir(&self.data_dir) } else { None };
                 claude::plan(PlanInput {
                     spec: &spec,
                     resolved: &resolved,
                     settings: &settings,
                     env: &self.env,
                     hooks_file: settings.status_hooks.then_some(self.hooks_file.as_path()),
+                    plugin_dir: plugin_dir.as_deref(),
                     fresh,
                 })?
             }

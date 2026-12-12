@@ -43,6 +43,9 @@ export function modal(title: string, body: Node, actions: { label: string; kind?
     document.removeEventListener("keydown", onKey, true);
   };
   const onKey = (e: KeyboardEvent) => {
+    // Only the topmost dialog reacts (a confirm can open on top of Settings).
+    const all = document.querySelectorAll(".backdrop");
+    if (all[all.length - 1] !== backdrop) return;
     if (e.key === "Escape") { e.stopPropagation(); close(); }
     if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); (backdrop.querySelector(".btn.primary") as HTMLButtonElement | null)?.click(); }
   };

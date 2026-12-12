@@ -21,13 +21,14 @@ jobs:
         include:
           - platform: macos-latest     # Apple Silicon
             args: --target aarch64-apple-darwin
-          - platform: macos-13         # Intel
+          - platform: macos-latest     # Intel, cross-compiled (macos-13 runners are retired)
             args: --target x86_64-apple-darwin
           - platform: ubuntu-22.04     # .deb, .rpm, .AppImage
             args: ""
           - platform: windows-latest   # .msi + per-user NSIS .exe
             args: ""
     runs-on: ${{ matrix.platform }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -53,16 +54,30 @@ jobs:
 
       - run: npm ci
 
-      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
+      # Optional macOS code signing. Set these repository secrets to sign builds.
+      # They are exported only when set: an empty APPLE_CERTIFICATE makes the
+      # Tauri bundler try to import an empty certificate and fail.
+      - name: macOS signing secrets (only if configured)
+        if: runner.os == 'macOS'
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Optional code signing. Set these repository secrets to sign builds:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            val="${!v}"
+            if [ -n "$val" ]; then
+              d="EOF_$(openssl rand -hex 8)"
+              { echo "$v<<$d"; echo "$val"; echo "$d"; } >> "$GITHUB_ENV"
+            fi
+          done
+
+      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           tagName: ${{ github.ref_name }}
           releaseName: Nebulon ${{ github.ref_name }}

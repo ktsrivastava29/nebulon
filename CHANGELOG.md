@@ -4,6 +4,15 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-12
+
+### Added
+- **Shared skills** (Settings → Skills): one set of Claude Code skills loaded into every Claude session Nebulon starts, whatever account, Claude folder or project the session uses. Create and edit skills in the app, import a skill folder, or copy in your personal skills from `~/.claude/skills`. Use one as `/nebulon:<name>`, or let Claude pick it. After a change, Nebulon offers to restart idle sessions so they load it (each resumes its conversation).
+
+### Fixed
+- Pressing Esc in a dialog opened on top of Settings closed Settings too; now only the top dialog closes.
+- macOS release builds: optional signing secrets are only passed when set, and the Intel build no longer waits on retired runners.
+
 ## [0.1.1] - 2026-12-12
 
 ### Added

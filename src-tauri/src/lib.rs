@@ -21,6 +21,7 @@ pub mod diag;
 pub mod model;
 pub mod platform;
 pub mod scrollback;
+pub mod skills;
 pub mod store;
 pub mod templates;
 
@@ -84,6 +85,13 @@ pub fn run() {
             commands::delete_cluster,
             commands::move_cluster,
             commands::open_url,
+            commands::list_skills,
+            commands::list_personal_skills,
+            commands::read_skill,
+            commands::save_skill,
+            commands::delete_skill,
+            commands::import_skill,
+            commands::open_skills_folder,
             commands::create_group,
             commands::update_group,
             commands::delete_group,

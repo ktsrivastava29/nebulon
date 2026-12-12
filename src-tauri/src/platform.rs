@@ -230,6 +230,21 @@ pub fn open_url(url: &str) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Show a folder in the system file manager (no shell involved).
+pub fn open_folder(dir: &Path) -> anyhow::Result<()> {
+    if !dir.is_dir() {
+        anyhow::bail!("{} is not a folder", dir.display());
+    }
+    #[cfg(windows)]
+    let prog = "explorer.exe";
+    #[cfg(target_os = "macos")]
+    let prog = "open";
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let prog = "xdg-open";
+    Command::new(prog).arg(dir).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
+    Ok(())
+}
+
 /// Run git and return trimmed stdout on success.
 pub fn git(cwd: &Path, args: &[&str]) -> Option<String> {
     let mut cmd = Command::new("git");

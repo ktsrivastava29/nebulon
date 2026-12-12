@@ -120,6 +120,8 @@ pub struct PlanInput<'a> {
     pub settings: &'a Settings,
     pub env: &'a EnvInfo,
     pub hooks_file: Option<&'a Path>,
+    /// Shared skills plugin folder, when enabled and not empty.
+    pub plugin_dir: Option<&'a Path>,
     pub fresh: bool,
 }
 
@@ -181,6 +183,9 @@ pub fn plan(i: PlanInput) -> Result<LaunchPlan> {
     }
     if let Some(h) = i.hooks_file {
         args.extend(["--settings".into(), h.to_string_lossy().into_owned()]);
+    }
+    if let Some(p) = i.plugin_dir {
+        args.push(format!("--plugin-dir={}", p.to_string_lossy()));
     }
     if s.peer_awareness {
         args.extend(["--append-system-prompt".into(), peer_prompt(&i.env.exe.to_string_lossy().replace('\\', "/"))]);

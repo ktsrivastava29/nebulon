@@ -4,6 +4,7 @@ import { store } from "./state";
 import { h, modal, field, select, toast, confirmDialog } from "./ui";
 import { icon } from "./icons";
 import { modelPicker } from "./models";
+import { skillsPanel } from "./skills";
 import { THEMES, applyAppearance, DEFAULT_APPEARANCE } from "./themes";
 import { configureTerminals } from "./terminals";
 import { ACTIONS, ActionId, comboFor, comboFromEvent, pretty, setOverrides } from "./keys";
@@ -140,6 +141,10 @@ export function settingsDialog(startTab = "general") {
   const conflicts = check(s.conflictWarnings, "Warn on overlapping folders", "Flags Claude sessions that can edit the same files.");
   const integration = h("div", { class: "form" }, section("Claude Code integration", hooks.el, peers.el, names.el, conflicts.el));
 
+  // ---- Skills (skill edits save immediately; the toggle saves with Settings)
+  const sharedOn = check(s.sharedSkills ?? true, "Share these skills with every Claude session", "Loaded with --plugin-dir; your own Claude settings and skills are untouched.");
+  const skills = skillsPanel(sharedOn.el);
+
   // ---- Keyboard
   const kbRows = h("div", { class: "kb" });
   const renderKb = () => {
@@ -180,7 +185,7 @@ export function settingsDialog(startTab = "general") {
   // ---- Shell
   const tabs: [string, string, string, HTMLElement][] = [
     ["general", "General", "settings", general], ["appearance", "Appearance", "palette", appearance], ["models", "Models & tokens", "bolt", models],
-    ["safety", "Safety", "shield", safety], ["integration", "Integration", "plug", integration], ["keyboard", "Keyboard", "keyboard", keyboard], ["about", "About", "info", about],
+    ["safety", "Safety", "shield", safety], ["integration", "Integration", "plug", integration], ["skills", "Skills", "sparkle", skills], ["keyboard", "Keyboard", "keyboard", keyboard], ["about", "About", "info", about],
   ];
   const nav = h("nav", { class: "settings-nav" });
   const pane = h("div", { class: "settings-pane" });
@@ -208,6 +213,7 @@ export function settingsDialog(startTab = "general") {
         tokenSaver: { enabled: tsOn.input.checked, roles },
         permissionArgs: { normal: split(argN.value), auto: split(argA.value), dangerous: split(argD.value) },
         allowDangerous: allowD.input.checked,
+        sharedSkills: sharedOn.input.checked,
         statusHooks: hooks.input.checked, peerAwareness: peers.input.checked, passSessionName: names.input.checked, conflictWarnings: conflicts.input.checked,
         appearance: a,
       };

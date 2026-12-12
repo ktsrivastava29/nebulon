@@ -242,6 +242,8 @@ pub struct Settings {
     /// entries fall back to built-in defaults in the UI.
     pub keybindings: BTreeMap<String, String>,
     pub confirm_on_delete: bool,
+    /// Load the shared skills folder into every Claude session (`--plugin-dir`).
+    pub shared_skills: bool,
 }
 
 /// Everything about how the UI looks. Opaque to the backend except for
@@ -324,6 +326,7 @@ impl Default for Settings {
             appearance: Appearance::default(),
             keybindings: BTreeMap::new(),
             confirm_on_delete: true,
+            shared_skills: true,
         }
     }
 }

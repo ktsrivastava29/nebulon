@@ -113,6 +113,46 @@ pub async fn restart_session(core: C<'_>, id: String, fresh: bool) -> Res<()> {
     core.inner().restart_session(&id, fresh).map_err(e)
 }
 
+// ---------------------------------------------------------------- shared skills
+
+#[tauri::command]
+pub async fn list_skills(core: C<'_>) -> Res<Vec<crate::skills::SkillInfo>> {
+    Ok(crate::skills::list(&core.data_dir))
+}
+
+#[tauri::command]
+pub async fn list_personal_skills(core: C<'_>) -> Res<Vec<crate::skills::SkillInfo>> {
+    Ok(crate::skills::personal(&core.data_dir, &core.env.home))
+}
+
+#[tauri::command]
+pub async fn read_skill(core: C<'_>, name: String) -> Res<crate::skills::SkillDoc> {
+    crate::skills::read(&core.data_dir, &name).map_err(e)
+}
+
+#[tauri::command]
+pub async fn save_skill(core: C<'_>, doc: crate::skills::SkillDoc, previous: Option<String>) -> Res<crate::skills::SkillInfo> {
+    crate::skills::save(&core.data_dir, &doc, previous.as_deref()).map_err(e)
+}
+
+#[tauri::command]
+pub async fn delete_skill(core: C<'_>, name: String) -> Res<()> {
+    crate::skills::delete(&core.data_dir, &name).map_err(e)
+}
+
+#[tauri::command]
+pub async fn import_skill(core: C<'_>, path: String, replace: bool) -> Res<crate::skills::SkillInfo> {
+    crate::skills::import(&core.data_dir, std::path::Path::new(&path), replace).map_err(e)
+}
+
+/// Show the shared skills folder in the file manager.
+#[tauri::command]
+pub async fn open_skills_folder(core: C<'_>) -> Res<()> {
+    let dir = crate::skills::root(&core.data_dir).join("skills");
+    std::fs::create_dir_all(&dir).map_err(|x| x.to_string())?;
+    crate::platform::open_folder(&dir).map_err(e)
+}
+
 /// Open a web link from a terminal in the system browser. Only http(s) URLs
 /// are accepted, and the URL is passed as a single argument (no shell).
 #[tauri::command]

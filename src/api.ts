@@ -48,6 +48,9 @@ export type ViewRef = { kind: "session"; id: string } | { kind: "cluster"; id: s
 export interface UiState { view: ViewRef | null; sidebarWidth: number; sidebarHidden: boolean }
 export interface Route { model: string | null; effort: string | null }
 
+export interface SkillInfo { name: string; description: string; path: string; extraFiles: number; shared: boolean }
+export interface SkillDoc { name: string; description: string; body: string; extraFrontmatter: string }
+
 export interface Settings {
   claudeCommand: string;
   defaultShell: string | null;
@@ -64,6 +67,7 @@ export interface Settings {
   appearance: Appearance;
   keybindings: Record<string, string>;
   confirmOnDelete: boolean;
+  sharedSkills: boolean;
 }
 
 export interface Appearance {
@@ -156,6 +160,13 @@ export const api = {
     return invoke<void>("attach", { id, onData: ch });
   },
   openUrl: (url: string) => invoke<void>("open_url", { url }),
+  listSkills: () => invoke<SkillInfo[]>("list_skills"),
+  listPersonalSkills: () => invoke<SkillInfo[]>("list_personal_skills"),
+  readSkill: (name: string) => invoke<SkillDoc>("read_skill", { name }),
+  saveSkill: (doc: SkillDoc, previous: string | null) => invoke<SkillInfo>("save_skill", { doc, previous }),
+  deleteSkill: (name: string) => invoke<void>("delete_skill", { name }),
+  importSkill: (path: string, replace: boolean) => invoke<SkillInfo>("import_skill", { path, replace }),
+  openSkillsFolder: () => invoke<void>("open_skills_folder"),
   write: (id: string, data: string) => invoke<void>("write_input", { id, data }),
   resize: (id: string, cols: number, rows: number) => invoke<void>("resize", { id, cols, rows }),
   forward: (a: { from: string; to: string; text: string | null; lines: number; prefix: string | null; submit: boolean }) =>
