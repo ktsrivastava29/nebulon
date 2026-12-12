@@ -5,6 +5,7 @@ import { store } from "./state";
 import { h, modal, field, select, toast, confirmDialog, errMsg } from "./ui";
 import { selection } from "./terminals";
 import { icon } from "./icons";
+import { importConversations } from "./adopt";
 import { modelPicker } from "./models";
 
 const EFFORTS: [string, string][] = [["", "Inherit"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Extra high"], ["max", "Max"]];
@@ -121,7 +122,9 @@ export function newSessionDialog(preset: { clusterId?: string | null; groupId?: 
     h("label", { class: "check" }, isolate, h("span", {}, "Isolate in a new git worktree", h("small", {}, "Own branch + checkout under .nebulon/worktrees — parallel sessions can't clobber each other's edits"))),
     h("label", { class: "check" }, start, h("span", {}, "Start now")));
 
-  modal("New session", body, [
+  body.prepend(h("button", { class: "linkish", type: "button", onClick: () => { nsModal.close(); importConversations(); } },
+    icon("terminal", 13), " Continue a Claude conversation you started outside Nebulon…"));
+  const nsModal = modal("New session", body, [
     { label: "Cancel", onClick: (c) => c() },
     { label: "Create", kind: "primary", onClick: async (close) => {
       const s = await api.createSession({

@@ -202,6 +202,22 @@ fn dangerous_mode_is_guarded() {
     assert_eq!(r.is_ok(), !core.env.is_root);
 }
 
+#[test]
+fn adopting_a_conversation_is_validated() {
+    let data = tempfile::tempdir().unwrap();
+    let core = Core::new(data.path().to_path_buf(), Arc::new(Sink::default())).unwrap();
+    let new = |id: &str, kind: SessionKind| NewSession { resume_id: Some(id.into()), kind, start: false, ..Default::default() };
+    // not a uuid / no such transcript / shell sessions can't resume
+    for id in ["../../etc/passwd", "00000000-0000-4000-8000-000000000000"] {
+        let err = core.create_session(new(id, SessionKind::Claude)).unwrap_err().to_string();
+        assert!(err.contains("not found"), "{id}: {err}");
+    }
+    let err = core.create_session(new("00000000-0000-4000-8000-000000000000", SessionKind::Shell)).unwrap_err().to_string();
+    assert!(err.contains("only a Claude session"), "{err}");
+    // a blank id is just a normal new session
+    assert!(core.create_session(new("  ", SessionKind::Claude)).unwrap().claude_session_id.is_none());
+}
+
 /// Fake `claude` that records its args, fails on `--resume`, else stays alive.
 fn fake_claude(dir: &Path) -> String {
     let log = dir.join("args.log");

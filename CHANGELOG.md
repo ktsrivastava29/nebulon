@@ -4,7 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-12
+
 ### Added
+- **Import your Claude Code conversations** (`Ctrl+Shift+H`, the start screen, or *New session*): lists every conversation Claude Code has on this computer (from terminals, editors, anywhere), grouped by project folder with its title, last prompt, branch and age. Pick any and each becomes a Nebulon session that resumes it (`claude --resume`) with its full history, optionally one group per folder and started right away. Conversations already in Nebulon, or whose folder is gone, are set aside; ones changed in the last few minutes are flagged as possibly still open elsewhere. Transcripts are only read, never modified, and sessions can't attach to conversations through the `nebulon` CLI.
 - **Live file changes** (`Ctrl+Shift+E`, or *Changes* in the status bar): a side panel listing the files each visible session changes, the moment Claude edits them, with status (new / modified / deleted) and +/- line counts from git. Other uncommitted changes in the folder (for example from shell commands) are listed separately. Click a file for a read-only, colored diff that updates live; open it in your default app or show it in its folder. Pane headers show a file count. The list survives restarts.
 - Executables (`.exe`, `.bat`, `.ps1`, `.sh`, …) are never opened from the panel, only shown in their folder. Only files inside a session's folder, its repository, or files it edited can be viewed.
 - Git is run read-only for this (no index lock, no fsmonitor, no external diff tools), so it never interferes with Claude's own git use.

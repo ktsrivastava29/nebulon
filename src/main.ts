@@ -13,6 +13,7 @@ import { actionFor, setOverrides } from "./keys";
 import { openPalette, registerActions, runAction } from "./palette";
 import { initChanges, render as renderChanges, toggleChanges } from "./changes";
 import { initNotes, toggleNotes } from "./notes";
+import { importConversations } from "./adopt";
 
 // Never open in-app popup windows; links go through api.openUrl instead.
 window.open = () => null;
@@ -178,6 +179,7 @@ async function boot() {
     toggleSidebar,
     toggleChanges: () => toggleChanges(),
     toggleNotes: () => toggleNotes(),
+    importConversations: () => importConversations(),
     nextSession: () => cycle(1),
     prevSession: () => cycle(-1),
     toggleClusterView: () => {

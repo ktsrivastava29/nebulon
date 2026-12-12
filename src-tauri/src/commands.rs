@@ -183,6 +183,13 @@ pub async fn finish_skill_import(core: C<'_>, temp: String) -> Res<()> {
     Ok(())
 }
 
+/// Claude Code conversations started outside Nebulon, to adopt as sessions.
+#[tauri::command]
+pub async fn list_claude_conversations(core: C<'_>) -> Res<Vec<crate::history::Conversation>> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.claude_conversations()).await.map_err(|x| x.to_string())
+}
+
 // ---------------------------------------------------------------- notes
 
 #[tauri::command]

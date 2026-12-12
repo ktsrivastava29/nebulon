@@ -19,6 +19,7 @@ pub mod conflict;
 pub mod control;
 pub mod core;
 pub mod diag;
+pub mod history;
 pub mod model;
 pub mod notes;
 pub mod platform;
@@ -100,6 +101,7 @@ pub fn run() {
             commands::import_skill,
             commands::scan_skill_source,
             commands::finish_skill_import,
+            commands::list_claude_conversations,
             commands::list_notes,
             commands::read_note,
             commands::save_note,

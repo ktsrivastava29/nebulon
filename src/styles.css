@@ -453,3 +453,25 @@ button.chip.files:hover { color: var(--text); border-color: var(--border2); }
 .note-text { flex: 1; width: 100%; resize: none; border: none; outline: none; background: transparent; color: var(--text); padding: 12px 14px; font: inherit; font-size: .93em; line-height: 1.55; }
 .note-text::placeholder { color: var(--muted); }
 .note-text:focus, .note-text:focus-visible { box-shadow: none; border: none; outline: none; }
+/* Import Claude Code conversations */
+.linkish { background: none; border: none; padding: 2px 0; color: var(--accent); cursor: pointer; font: inherit; font-size: .9em; display: inline-flex; align-items: center; gap: 4px; align-self: center; }
+.linkish:hover { text-decoration: underline; }
+.form > .linkish { align-self: flex-start; }
+.chip.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, transparent); }
+.adopt-list { display: flex; flex-direction: column; gap: 10px; max-height: 48vh; overflow-y: auto; padding-right: 2px; }
+.adopt-folder { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); overflow: hidden; }
+.adopt-folder-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--raise); cursor: pointer; min-width: 0; }
+.adopt-folder-head .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adopt-row { display: flex; align-items: flex-start; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--border); cursor: pointer; }
+.adopt-row:hover { background: var(--raise); }
+.adopt-row.off { opacity: .55; cursor: default; }
+.adopt-row input { margin-top: 3px; }
+.adopt-main { flex: 1; min-width: 0; }
+.adopt-title { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.adopt-title b { font-size: .93em; }
+.adopt-prompt { font-size: .84em; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.adopt-meta { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; white-space: nowrap; }
+.adopt-meta span { display: inline-flex; align-items: center; gap: 3px; }
+.form .row input[type="search"] { flex: 1; }
+.adopt-folder { flex: none; }
+.welcome .linkish, .row.center + .linkish { margin-top: 14px; }

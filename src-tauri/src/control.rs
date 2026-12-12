@@ -211,6 +211,8 @@ fn spawn(core: &Arc<Core>, req: &Value, caller: Option<&str>) -> Result<Value> {
         shell: s(req, "shellCmd").map(String::from),
         isolate: req.get("isolate").and_then(|v| v.as_bool()).unwrap_or(false),
         start: true,
+        // Peers can't attach to other conversations through the control API.
+        resume_id: None,
     })?;
     Ok(json!({ "id": spec.id, "name": spec.name, "cwd": spec.cwd }))
 }

@@ -2,6 +2,7 @@
 import { api, SessionSpec } from "./api";
 import { changeCount, toggleChanges } from "./changes";
 import { toggleNotes } from "./notes";
+import { importConversations } from "./adopt";
 import { store } from "./state";
 import { h, contextMenu, menuFrom, toast, errMsg, shortPath } from "./ui";
 import { icon } from "./icons";
@@ -112,6 +113,7 @@ function welcome() {
     h("div", { class: "row center" },
       h("button", { class: "btn primary lg", onClick: () => newSessionDialog() }, icon("plus", 15), "New session"),
       h("button", { class: "btn lg", onClick: () => templatesDialog() }, icon("templates", 15), "Start from a template")),
+    h("button", { class: "linkish", onClick: () => importConversations() }, icon("terminal", 13), " Already using Claude Code in a terminal? Import those conversations"),
     h("div", { class: "shortcuts" },
       k("palette", "Command palette"), k("newSession", "New session"), k("nextSession", "Next session"), k("settings", "Settings")),
     h("p", { class: "muted small tip" }, "Double-click any name to rename it · right-click for actions · drag sessions between clusters"));

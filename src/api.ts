@@ -52,6 +52,10 @@ export interface FileDiff { kind: "diff" | "new" | "text" | "binary" | "missing"
 export interface Route { model: string | null; effort: string | null }
 
 export interface SkillInfo { name: string; description: string; path: string; extraFiles: number; shared: boolean }
+export interface ClaudeConversation {
+  id: string; cwd: string; title: string; firstPrompt: string; lastPrompt: string; branch: string;
+  updated: number; bytes: number; cwdExists: boolean; inNebulon: boolean; active: boolean;
+}
 export interface NoteInfo { id: string; title: string; preview: string; updated: number; pinned: boolean }
 export interface FoundSkill { name: string; description: string; path: string; rel: string; exists: boolean }
 export interface SkillDoc { name: string; description: string; body: string; extraFrontmatter: string }
@@ -137,6 +141,8 @@ export interface NewSession {
   name: string; cwd: string; clusterId: string | null; groupId?: string | null; kind: SessionKind; role: string | null; model: string | null;
   permissionMode: PermissionMode | null; effort: string | null; initialPrompt: string | null; shell: string | null;
   isolate: boolean; start: boolean;
+  /** Adopt an existing Claude Code conversation (started outside Nebulon). */
+  resumeId?: string | null;
 }
 
 export const api = {
@@ -178,6 +184,7 @@ export const api = {
   importSkill: (path: string, replace: boolean) => invoke<SkillInfo>("import_skill", { path, replace }),
   scanSkillSource: (source: string) => invoke<{ skills: FoundSkill[]; temp: string | null }>("scan_skill_source", { source }),
   finishSkillImport: (temp: string) => invoke<void>("finish_skill_import", { temp }),
+  listClaudeConversations: () => invoke<ClaudeConversation[]>("list_claude_conversations"),
   listNotes: () => invoke<NoteInfo[]>("list_notes"),
   readNote: (id: string) => invoke<string>("read_note", { id }),
   saveNote: (id: string | null, text: string) => invoke<NoteInfo>("save_note", { id, text }),

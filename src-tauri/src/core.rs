@@ -140,6 +140,8 @@ pub struct NewSession {
     pub shell: Option<String>,
     pub isolate: bool,
     pub start: bool,
+    /// Adopt an existing Claude Code conversation (started outside Nebulon).
+    pub resume_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -479,6 +481,12 @@ impl Core {
 
     // ---------------------------------------------------------------- groups
 
+    /// Claude Code conversations on this machine, flagged if already adopted.
+    pub fn claude_conversations(&self) -> Vec<crate::history::Conversation> {
+        let ids: std::collections::HashSet<String> = self.ws.lock().sessions.iter().filter_map(|s| s.claude_session_id.clone()).collect();
+        crate::history::list(&self.env.home, &ids)
+    }
+
     pub fn create_group(&self, name: &str) -> Group {
         let g = Group {
             id: new_id(),
@@ -568,6 +576,21 @@ impl Core {
         if !Path::new(&cwd).is_dir() {
             bail!("folder does not exist: {cwd}");
         }
+        let resume_id = match n.resume_id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            None => None,
+            Some(id) => {
+                if n.kind != SessionKind::Claude || n.isolate {
+                    bail!("only a Claude session in its own folder can resume a conversation");
+                }
+                if !crate::claude::transcript_exists(&self.env.home, &cwd, id) {
+                    bail!("Claude conversation {id} not found");
+                }
+                if self.ws.lock().sessions.iter().any(|s| s.claude_session_id.as_deref() == Some(id)) {
+                    bail!("that conversation is already open in Nebulon");
+                }
+                Some(id.to_string())
+            }
+        };
         let name = if n.name.trim().is_empty() {
             format!("{}-{}", if n.kind == SessionKind::Claude { "claude" } else { "shell" }, count + 1)
         } else {
@@ -592,7 +615,7 @@ impl Core {
             model: blank(n.model),
             permission_mode: n.permission_mode,
             effort: blank(n.effort),
-            claude_session_id: None,
+            claude_session_id: resume_id,
             shell: blank(n.shell),
             extra_args: vec![],
             initial_prompt: blank(n.initial_prompt),
@@ -1271,6 +1294,7 @@ impl Core {
                 shell: None,
                 isolate: ts.isolate,
                 start: true,
+                resume_id: None,
             })?;
         }
         self.mutate(|ws| ws.ui.view = Some(ViewRef::Cluster { id: c.id.clone() }));
