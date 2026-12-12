@@ -70,12 +70,19 @@ export function getTerm(id: string): Term {
     if (actionFor(e)) return false;
     return true;
   });
-  term.onData((d) => { api.write(id, d).catch(() => {}); });
-  term.onBinary((d) => { api.write(id, d).catch(() => {}); });
+  // While saved history is replayed, xterm answers queries found in it
+  // (cursor position, device attributes, focus). Those answers must not reach
+  // the live process as input, so drop everything until replay has finished.
+  let replaying = true;
+  term.onData((d) => { if (!replaying) api.write(id, d).catch(() => {}); });
+  term.onBinary((d) => { if (!replaying) api.write(id, d).catch(() => {}); });
 
   t = { term, fit, el, lastSize: "" };
   terms.set(id, t);
-  api.attach(id, (bytes) => term.write(bytes)).catch((e) => toast(`attach failed: ${errMsg(e)}`, "error"));
+  api.attach(id, (bytes) => {
+    if (bytes.length === 0) term.write("", () => { replaying = false; }); // end-of-history marker
+    else term.write(bytes);
+  }).catch((e) => { replaying = false; toast(`attach failed: ${errMsg(e)}`, "error"); });
   new ResizeObserver(() => scheduleFit(id)).observe(el);
   return t;
 }

@@ -102,6 +102,9 @@ pub struct SessionRt {
 
 impl SessionRt {
     fn push_output(&self, data: &[u8]) {
+        if data.is_empty() {
+            return; // empty chunks are reserved as the end-of-history marker
+        }
         self.last_output.store(now_ms(), Ordering::Relaxed);
         let mut o = self.output.lock();
         o.log.append(data);
@@ -844,10 +847,22 @@ impl Core {
             return;
         }
         crate::diag::info(format!("session {id} exited with code {code}"));
-        rt.note(&format!("process exited with code {code}"), if code == 0 { "2" } else { "31" });
+        // Claude quits when its folder-trust prompt is answered "No" (the
+        // default). Say so plainly instead of a bare exit code.
+        let untrusted = is_claude && code != 0 && {
+            let tail = rt.output.lock().log.tail(8192).unwrap_or_default();
+            find(&tail, b"isn't trusted").is_some() || find(&tail, b"not trusted").is_some()
+        };
+        if untrusted {
+            rt.note("Claude stopped: this folder wasn't trusted. Press Start, then pick “Yes, I trust this folder” (arrow down, Enter).", "33");
+        } else {
+            rt.note(&format!("process exited with code {code}"), if code == 0 { "2" } else { "31" });
+        }
         self.mutate(|ws| ws.session_mut(id).map(|s| s.was_running = false));
         if code == 0 {
             self.set_status(id, &rt, Status::Exited, None, Some(code));
+        } else if untrusted {
+            self.set_status(id, &rt, Status::Errored, Some("folder not trusted: press Start and choose “Yes, I trust this folder”".into()), Some(code));
         } else {
             self.set_status(id, &rt, Status::Errored, Some(format!("exited with code {code}")), Some(code));
         }
@@ -922,6 +937,12 @@ impl Core {
         if !hist.is_empty() {
             sink(&hist);
         }
+        // An empty chunk marks the end of replayed history. The UI must not
+        // forward the terminal's automatic replies to queries inside that
+        // history (cursor reports, device attributes, focus events) to the
+        // live process: they would arrive as stray keystrokes, e.g. an Esc
+        // that cancels Claude's folder-trust prompt.
+        sink(&[]);
         o.subs.clear();
         o.subs.push(sink);
         Ok(())
