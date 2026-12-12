@@ -41,10 +41,12 @@ Idle cost per session is two parked threads and a file handle. No polling of chi
 
 ```
 Workspace
- ├─ clusters: [Cluster { id, name, collapsed, layout, model?, permissionMode?, effort? }]
+ ├─ groups: [Group { id, name, collapsed, layout }]
+ ├─ clusters: [Cluster { id, name, groupId?, collapsed, layout, model?, permissionMode?, effort? }]
  ├─ sessions: [SessionSpec { id, name, clusterId?, cwd, kind, role?, model?, permissionMode?,
  │                            effort?, claudeSessionId?, worktree?, initialPrompt?, wasRunning }]
- ├─ ui: { view: Session(id) | Cluster(id), sidebarWidth, sidebarHidden }
+ ├─ ui: { view: Session(id) | Cluster(id) | Group(id), sidebarWidth, sidebarHidden,
+ │        changesOpen, changesWidth, notesOpen, notesWidth }
  ├─ settings: { claudeCommand, defaults, tokenSaver{enabled, roles}, permissionArgs, allowDangerous,
  │              restorePolicy, statusHooks, peerAwareness, … }
  └─ templates: [Template]
@@ -54,6 +56,17 @@ Workspace
 - Every struct is `#[serde(default)]`. Older files load with defaults, and newer fields are ignored by older builds.
 - `normalize()` repairs dangling references after load: deleted clusters, an invalid view, duplicate ids.
 - Runtime state (status, PIDs) is **not** persisted. It is rebuilt at launch.
+
+## Side features
+
+Each lives in its own module, reads or writes only its own folder under the data directory, and costs nothing while unused.
+
+| Module | What it does | Data |
+|---|---|---|
+| `changes.rs` | Files each session edits (from `PostToolUse` hooks) plus uncommitted git changes in its folder; read-only diffs. Git runs with `--no-optional-locks`, no fsmonitor, no external diff/textconv. | `changes/<session>.json` |
+| `skills.rs` | Shared skills loaded into every Claude session with `--plugin-dir`. Import from a folder, `.zip` (zip-slip and size guards), `.md`, or an https git link (shallow clone, no hooks/submodules/prompts, 3-minute limit). | `shared-skills/`, `import-tmp/` (deleted after use and at start) |
+| `notes.rs` | Scratchpad notes, one Markdown file each, written atomically. | `notes/<id>.md`, `notes/.pinned` |
+| `history.rs` | Lists Claude Code conversations in `<claude config>/projects/*/*.jsonl` (first and last 256 KB of each) so they can be adopted as sessions that `--resume`. Never writes there. A cheap timestamp-only poll notices conversations active outside Nebulon. | none |
 
 ## Persistence protocol (`store.rs`, `scrollback.rs`)
 

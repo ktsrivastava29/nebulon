@@ -16,19 +16,29 @@
 ---
 
 <p align="center">
-  <img src="docs/screenshots/cluster.png" alt="A cluster of three sessions side by side: builder, tester and a Claude reviewer" width="900" />
+  <img src="docs/screenshots/cluster.png" alt="A Shop API cluster: builder, tester and reviewer Claude sessions side by side, with the live Changes panel listing the files each one edited" width="900" />
 </p>
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/routing.png" alt="Token saver: per-role model and effort routing" /></td>
-    <td><img src="docs/screenshots/templates.png" alt="Workspace templates" /></td>
-    <td><img src="docs/screenshots/appearance.png" alt="Appearance settings: themes, layout, fonts" /></td>
+    <td><img src="docs/screenshots/diff.png" alt="Read-only diff of a file Claude changed" /></td>
+    <td><img src="docs/screenshots/notes.png" alt="Notes panel beside the sessions" /></td>
+    <td><img src="docs/screenshots/import.png" alt="Importing Claude Code conversations started in a terminal" /></td>
   </tr>
   <tr>
+    <td align="center"><sub>Live diff of Claude's edits</sub></td>
+    <td align="center"><sub>Notes while you work</sub></td>
+    <td align="center"><sub>Bring in conversations from your terminal</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/skills.png" alt="Shared skills with import from a folder, zip or GitHub link" /></td>
+    <td><img src="docs/screenshots/routing.png" alt="Token saver: per-role model and effort routing" /></td>
+    <td><img src="docs/screenshots/templates.png" alt="Workspace templates" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Shared skills, importable</sub></td>
     <td align="center"><sub>Model routing by role</sub></td>
     <td align="center"><sub>Workspace templates</sub></td>
-    <td align="center"><sub>Themes &amp; layout</sub></td>
   </tr>
 </table>
 
@@ -160,6 +170,7 @@ Sessions are matched by name, case-insensitively, or by id. If two sessions shar
 │        ▼  invoke(): create/start/forward…  │   │        └─ waiter thread → exit/resume   │
 │                                            │   ├─ Store: workspace.json (atomic + .bak)  │
 │                                            │   ├─ conflict: git roots / worktrees        │
+│                                            │   ├─ changes · skills · notes · history     │
 │                                            │   └─ control server 127.0.0.1:<rand>+token  │
 └────────────────────────────────────────────┴───────────────▲─────────────────────────────┘
                                                              │ one JSON line per request
