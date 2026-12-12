@@ -1,0 +1,238 @@
+// Settings: tabbed panel. Appearance changes preview live and revert on Cancel.
+import { api, Settings, Appearance } from "./api";
+import { store } from "./state";
+import { h, modal, field, select, toast, confirmDialog } from "./ui";
+import { icon } from "./icons";
+import { THEMES, applyAppearance, DEFAULT_APPEARANCE } from "./themes";
+import { configureTerminals } from "./terminals";
+import { ACTIONS, ActionId, comboFor, comboFromEvent, pretty, setOverrides } from "./keys";
+
+const MODELS = ["opus", "sonnet", "haiku", "opusplan"];
+const EFFORTS: [string, string][] = [["", "inherit"], ["low", "low"], ["medium", "medium"], ["high", "high"], ["xhigh", "xhigh"], ["max", "max"]];
+const nn = (s: string) => (s.trim() === "" ? null : s.trim());
+const split = (v: string) => (v.trim() ? v.trim().split(/\s+/) : []);
+
+function combo(value: string | null, placeholder: string, options: string[]) {
+  const id = "dl-" + Math.random().toString(36).slice(2);
+  const input = h("input", { type: "text", value: value ?? "", placeholder, list: id, spellcheck: false });
+  return { el: h("span", { class: "combo" }, input, h("datalist", { id }, ...options.map((m) => h("option", { value: m })))), get: () => nn(input.value), input };
+}
+const check = (v: boolean, label: string, hint: string, onChange?: (v: boolean) => void) => {
+  const input = h("input", { type: "checkbox", checked: v });
+  if (onChange) input.addEventListener("change", () => onChange(input.checked));
+  return { el: h("label", { class: "check" }, input, h("span", {}, label, h("small", {}, hint))), input };
+};
+const section = (title: string, ...kids: (Node | null)[]) => h("section", { class: "settings-sec" }, h("h3", {}, title), ...kids.filter(Boolean) as Node[]);
+
+export function settingsDialog(startTab = "general") {
+  const saved: Settings = structuredClone(store.ws.settings);
+  const s: Settings = structuredClone(saved);
+  s.appearance = { ...DEFAULT_APPEARANCE, ...(s.appearance ?? {}) };
+  s.keybindings = { ...(s.keybindings ?? {}) };
+  const a: Appearance = s.appearance;
+  const p = store.snap.platform;
+  const preview = () => configureTerminals(a, applyAppearance(a));
+
+  // ---- General
+  const claudeCmd = h("input", { type: "text", value: s.claudeCommand, spellcheck: false });
+  const shell = h("input", { type: "text", value: s.defaultShell ?? "", placeholder: "auto-detect", spellcheck: false });
+  const sb = h("input", { type: "number", min: 1, max: 256, value: String(Math.round(s.scrollbackMaxBytes / 1048576)) });
+  const restore = select([["skipDangerous", "Restart running sessions, keep skip-permission ones paused"], ["all", "Restart all running sessions"], ["none", "Restore layout & history only"]], s.restorePolicy);
+  const confirmDel = check(s.confirmOnDelete, "Confirm before deleting", "Ask before deleting sessions and clusters.");
+  const general = h("div", { class: "form" },
+    section("Claude Code",
+      h("div", { class: "grid2" }, field("Claude command", claudeCmd, p.claudePath ? `Found: ${p.claudePath}` : "⚠ not found on PATH — set a full path"), field("Default shell", shell)),
+      field("After restart / reboot", restore)),
+    section("Behavior", field("Scrollback kept on disk (MB per session)", sb), confirmDel.el));
+
+  // ---- Appearance (live)
+  const themeGrid = h("div", { class: "theme-grid" });
+  const renderThemes = () => themeGrid.replaceChildren(...THEMES.map((t) => h("button", {
+    type: "button", class: `theme-card${a.theme === t.id ? " sel" : ""}`, onClick: () => { a.theme = t.id; renderThemes(); preview(); },
+  }, h("span", { class: "swatch", style: `background:${t.ui.bg};border-color:${t.ui.border2}` },
+      h("span", { style: `background:${t.ui.panel}` }), h("span", { style: `background:${t.ui.accent}` }), h("span", { style: `background:${t.ui.accent2}` }), h("span", { style: `background:${t.ui.ok}` })),
+    h("span", {}, t.name))));
+  renderThemes();
+  const accentOn = h("input", { type: "checkbox", checked: !!a.accent });
+  const accent = h("input", { type: "color", value: a.accent ?? "#9b87f5" });
+  const syncAccent = () => { a.accent = accentOn.checked ? accent.value : null; preview(); };
+  accentOn.addEventListener("change", syncAccent);
+  accent.addEventListener("input", () => { accentOn.checked = true; syncAccent(); });
+  const bind = <K extends keyof Appearance>(key: K, el: HTMLInputElement | HTMLSelectElement, conv: (v: string) => Appearance[K]) => {
+    el.addEventListener(el instanceof HTMLSelectElement ? "change" : "input", () => { a[key] = conv(el.value); preview(); });
+    return el;
+  };
+  const num = (v: number, min: number, max: number, step = 1) => h("input", { type: "number", min, max, step, value: String(v) });
+  const density = bind("density", select([["compact", "Compact"], ["comfortable", "Comfortable"], ["spacious", "Spacious"]], a.density), (v) => v);
+  const uiSize = bind("uiFontSize", num(a.uiFontSize, 10, 20), Number);
+  const uiFont = bind("uiFontFamily", h("input", { type: "text", value: a.uiFontFamily ?? "", placeholder: "System default", spellcheck: false }), (v) => nn(v));
+  const tFont = bind("terminalFontFamily", h("input", { type: "text", value: a.terminalFontFamily ?? "", placeholder: "JetBrains Mono, Cascadia Mono, Menlo…", spellcheck: false }), (v) => nn(v));
+  const tSize = bind("terminalFontSize", num(a.terminalFontSize, 8, 32), Number);
+  const tLine = bind("terminalLineHeight", num(a.terminalLineHeight, 1, 2, 0.05), Number);
+  const cursor = bind("cursorStyle", select([["block", "Block"], ["bar", "Bar"], ["underline", "Underline"]], a.cursorStyle), (v) => v);
+  const sidePos = bind("sidebarPosition", select([["left", "Left"], ["right", "Right"]], a.sidebarPosition), (v) => v);
+  const gap = bind("paneGap", num(a.paneGap, 0, 24), Number);
+  const radius = bind("cornerRadius", num(a.cornerRadius, 0, 16), Number);
+  const flag = (key: keyof Appearance, label: string, hint: string) =>
+    check(a[key] as boolean, label, hint, (v) => { (a as any)[key] = v; preview(); store.emit(); }).el;
+  const css = h("textarea", { rows: 5, spellcheck: false, placeholder: "/* e.g. */\n.pane-head { font-weight: 500 }\n:root { --accent: #ff7ab6 }" }, a.customCss);
+  css.addEventListener("input", () => { a.customCss = css.value; preview(); });
+  const appearance = h("div", { class: "form" },
+    section("Theme", themeGrid,
+      h("label", { class: "check" }, accentOn, h("span", {}, "Custom accent color", h("small", {}, "Overrides the theme's accent.")), accent)),
+    section("Layout",
+      h("div", { class: "grid3" }, field("Density", density), field("Sidebar", sidePos), field("UI text size", uiSize)),
+      h("div", { class: "grid3" }, field("Pane gap (px)", gap), field("Corner radius (px)", radius), field("UI font", uiFont))),
+    section("Terminal",
+      field("Font family", tFont, "Comma-separated; falls back to a monospace stack."),
+      h("div", { class: "grid3" }, field("Font size", tSize), field("Line height", tLine), field("Cursor", cursor)),
+      flag("cursorBlink", "Blinking cursor", "")),
+    section("Show",
+      h("div", { class: "grid2" },
+        flag("showRoleChip", "Role chip", "In pane headers and the sidebar."),
+        flag("showModelChip", "Model chip", "Resolved model and effort."),
+        flag("showModeChip", "Permission-mode chip", "Skip-permissions always shows a warning."),
+        flag("showCwd", "Folder path", "In pane headers."),
+        flag("showLegend", "Status legend", "At the bottom of the sidebar."),
+        flag("showStatusBar", "Status bar", "Session counts at the bottom of the window."),
+        flag("reduceMotion", "Reduce motion", "No pulsing/blinking indicators."))),
+    section("Custom CSS (advanced)", css, h("small", { class: "muted" }, "Applied last. All colors are CSS variables (--bg, --panel, --accent, …). See docs/THEMING.md.")),
+    h("div", { class: "row" }, h("button", { class: "btn small", type: "button", onClick: () => {
+      Object.assign(a, structuredClone(DEFAULT_APPEARANCE));
+      m.close(); preview(); api.updateSettings(s).then(() => { store.refresh(); settingsDialog("appearance"); });
+    } }, "Reset appearance to defaults")));
+
+  // ---- Models & tokens
+  const dModel = combo(s.defaults.model, "Claude's default", MODELS);
+  const dEffort = select(EFFORTS, s.defaults.effort ?? "");
+  const dMode = select([["normal", "Normal"], ["auto", "Auto"], ...(s.allowDangerous ? [["dangerous", "Skip permissions"] as [string, string]] : [])], s.defaults.permissionMode);
+  const tsOn = check(s.tokenSaver.enabled, "Enable role-based routing", "Sessions with a role use that role's model/effort unless they set their own.");
+  const roleRows = h("div", { class: "roles" });
+  const addRole = (name: string, model: string | null, effort: string | null) => {
+    const n = h("input", { type: "text", value: name, placeholder: "role", spellcheck: false });
+    const mm = combo(model, "inherit", MODELS);
+    const e = select(EFFORTS, effort ?? "");
+    const row = h("div", { class: "role-row" }, n, mm.el, e, h("button", { class: "icon-btn", title: "Remove", type: "button", onClick: () => row.remove() }, icon("x", 14)));
+    (row as any)._get = () => [n.value.trim().toLowerCase(), { model: mm.get(), effort: nn(e.value) }];
+    roleRows.append(row);
+  };
+  for (const [k, v] of Object.entries(s.tokenSaver.roles)) addRole(k, v.model, v.effort);
+  const models = h("div", { class: "form" },
+    section("Defaults", h("div", { class: "grid3" }, field("Model", dModel.el), field("Effort", dEffort), field("Permission mode", dMode)),
+      h("small", { class: "muted" }, "Precedence: session › role (if routing on) › cluster › default › Claude's default")),
+    section("Token saver · role routing", tsOn.el,
+      h("div", { class: "role-row head" }, h("span", {}, "role"), h("span", {}, "model"), h("span", {}, "effort"), h("span")),
+      roleRows, h("button", { class: "btn small", type: "button", onClick: () => addRole("", null, null) }, icon("plus", 13), " Add role")));
+
+  // ---- Safety
+  const allowD = check(s.allowDangerous, "Allow skip-permissions mode", p.isRoot ? "Unavailable: Nebulon is running as root." : "Off = no session can use --dangerously-skip-permissions.");
+  allowD.input.disabled = p.isRoot;
+  allowD.input.addEventListener("change", async () => {
+    if (allowD.input.checked && !(await confirmDialog("Unlock skip-permissions mode?", "Sessions you explicitly mark as \"Skip permissions\" will run every tool without asking. You still confirm per session.", "Unlock", "danger"))) allowD.input.checked = false;
+  });
+  const argN = h("input", { type: "text", value: s.permissionArgs.normal.join(" "), spellcheck: false, placeholder: "(none)" });
+  const argA = h("input", { type: "text", value: s.permissionArgs.auto.join(" "), spellcheck: false });
+  const argD = h("input", { type: "text", value: s.permissionArgs.dangerous.join(" "), spellcheck: false });
+  const safety = h("div", { class: "form" },
+    section("Skip-permissions", allowD.el),
+    section("Permission flags (advanced)", h("small", { class: "muted" }, "Arguments passed to claude per mode. Edit if Claude Code renames its flags."),
+      h("div", { class: "grid3" }, field("Normal", argN), field("Auto", argA), field("Skip permissions", argD))));
+
+  // ---- Integration
+  const hooks = check(s.statusHooks, "Exact status via Claude Code hooks", "Working / needs-input / finished. Injected per session; your own settings are untouched.");
+  const peers = check(s.peerAwareness, "Peer awareness", "Tell Claude about the `nebulon` CLI so sessions can read, message, wait for and spawn each other.");
+  const names = check(s.passSessionName, "Pass session name to Claude (--name)", "Shows your tab name inside Claude's prompt box and /resume list.");
+  const conflicts = check(s.conflictWarnings, "Warn on overlapping folders", "Flags Claude sessions that can edit the same files.");
+  const integration = h("div", { class: "form" }, section("Claude Code integration", hooks.el, peers.el, names.el, conflicts.el));
+
+  // ---- Keyboard
+  const kbRows = h("div", { class: "kb" });
+  const renderKb = () => {
+    setOverrides(s.keybindings);
+    kbRows.replaceChildren(...(Object.keys(ACTIONS) as ActionId[]).map((id) => {
+      const btn = h("button", { type: "button", class: "kbd-btn", title: "Click, then press a new shortcut" }, pretty(comboFor(id)));
+      btn.addEventListener("click", () => {
+        btn.textContent = "Press keys…";
+        btn.classList.add("rec");
+        const onKey = (e: KeyboardEvent) => {
+          e.preventDefault(); e.stopPropagation();
+          if (e.key === "Escape") { done(); return; }
+          const c = comboFromEvent(e);
+          if (!c) return;
+          if (!c.startsWith("Mod")) { toast(`Shortcuts must include ${pretty("Mod")} so terminal keys keep working.`, "warn"); return; }
+          s.keybindings[id] = c;
+          done();
+        };
+        const done = () => { document.removeEventListener("keydown", onKey, true); renderKb(); };
+        document.addEventListener("keydown", onKey, true);
+      });
+      const custom = !!s.keybindings[id] && s.keybindings[id] !== ACTIONS[id].combo;
+      return h("div", { class: "kb-row" }, h("span", {}, ACTIONS[id].label), btn,
+        custom ? h("button", { type: "button", class: "icon-btn", title: "Reset to default", onClick: () => { delete s.keybindings[id]; renderKb(); } }, icon("restart", 13)) : h("span"));
+    }));
+  };
+  renderKb();
+  const keyboard = h("div", { class: "form" }, section("Shortcuts", h("small", { class: "muted" }, "Every app shortcut needs Ctrl (⌘ on macOS) so normal terminal keys reach your shell and Claude."), kbRows));
+
+  // ---- About
+  const about = h("div", { class: "form" }, section("About",
+    h("p", {}, h("b", {}, `Nebulon ${p.version}`), ` · ${p.os}`),
+    h("p", { class: "muted small" }, "Data folder: ", h("code", {}, p.dataDir)),
+    p.logFile ? h("p", { class: "muted small" }, "Diagnostics log: ", h("code", {}, p.logFile), " ",
+      h("button", { class: "btn small", type: "button", onClick: () => { navigator.clipboard.writeText(p.logFile!); toast("Path copied", "ok"); } }, icon("copy", 12), " Copy path")) : null,
+    h("p", { class: "muted small" }, "Open source (MIT) · github.com/ktsrivastava29/nebulon")));
+
+  // ---- Shell
+  const tabs: [string, string, string, HTMLElement][] = [
+    ["general", "General", "settings", general], ["appearance", "Appearance", "palette", appearance], ["models", "Models & tokens", "bolt", models],
+    ["safety", "Safety", "shield", safety], ["integration", "Integration", "plug", integration], ["keyboard", "Keyboard", "keyboard", keyboard], ["about", "About", "info", about],
+  ];
+  const nav = h("nav", { class: "settings-nav" });
+  const pane = h("div", { class: "settings-pane" });
+  const show = (id: string) => {
+    nav.querySelectorAll("button").forEach((b) => b.classList.toggle("sel", b.dataset.tab === id));
+    pane.replaceChildren(tabs.find((t) => t[0] === id)?.[3] ?? general);
+  };
+  for (const [id, label, ic] of tabs) nav.append(h("button", { type: "button", "data-tab": id, onClick: () => show(id) }, icon(ic, 15), h("span", {}, label)));
+  show(startTab);
+
+  let committed = false;
+  const m = modal("Settings", h("div", { class: "settings" }, nav, pane), [
+    { label: "Cancel", onClick: (c) => c() },
+    { label: "Save", kind: "primary", onClick: async (close) => {
+      const roles: Settings["tokenSaver"]["roles"] = {};
+      roleRows.querySelectorAll(".role-row:not(.head)").forEach((r) => { const [k, v] = (r as any)._get(); if (k) roles[k] = v; });
+      const next: Settings = {
+        ...s,
+        claudeCommand: claudeCmd.value.trim() || "claude",
+        defaultShell: nn(shell.value),
+        scrollbackMaxBytes: Math.max(1, Number(sb.value) || 4) * 1048576,
+        restorePolicy: restore.value as Settings["restorePolicy"],
+        confirmOnDelete: confirmDel.input.checked,
+        defaults: { model: dModel.get(), effort: nn(dEffort.value), permissionMode: dMode.value as Settings["defaults"]["permissionMode"] },
+        tokenSaver: { enabled: tsOn.input.checked, roles },
+        permissionArgs: { normal: split(argN.value), auto: split(argA.value), dangerous: split(argD.value) },
+        allowDangerous: allowD.input.checked,
+        statusHooks: hooks.input.checked, peerAwareness: peers.input.checked, passSessionName: names.input.checked, conflictWarnings: conflicts.input.checked,
+        appearance: a,
+      };
+      await api.updateSettings(next);
+      committed = true;
+      close();
+      await store.refresh();
+      toast("Settings saved", "ok");
+    } },
+  ], { wide: true });
+  // Revert live preview if closed without saving.
+  const obs = new MutationObserver(() => {
+    if (m.el.isConnected) return;
+    obs.disconnect();
+    if (!committed) {
+      setOverrides(saved.keybindings ?? {});
+      const sa = { ...DEFAULT_APPEARANCE, ...(saved.appearance ?? {}) };
+      configureTerminals(sa, applyAppearance(sa));
+      store.emit();
+    }
+  });
+  obs.observe(document.body, { childList: true });
+}

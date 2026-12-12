@@ -1,0 +1,162 @@
+// Typed bridge to the Rust core. Types mirror src-tauri/src/model.rs and core.rs.
+import { invoke, Channel } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+
+export type PermissionMode = "normal" | "auto" | "dangerous";
+export type SessionKind = "claude" | "shell";
+export type Layout = "columns" | "rows" | "grid";
+export type Status = "stopped" | "starting" | "working" | "waiting" | "idle" | "exited" | "errored";
+export type RestorePolicy = "all" | "skipDangerous" | "none";
+
+export interface Cluster {
+  id: string;
+  name: string;
+  collapsed: boolean;
+  layout: Layout;
+  model: string | null;
+  permissionMode: PermissionMode | null;
+  effort: string | null;
+  color: string | null;
+}
+
+export interface WorktreeInfo { repoRoot: string; branch: string; path: string }
+
+export interface SessionSpec {
+  id: string;
+  name: string;
+  clusterId: string | null;
+  cwd: string;
+  kind: SessionKind;
+  role: string | null;
+  model: string | null;
+  permissionMode: PermissionMode | null;
+  effort: string | null;
+  claudeSessionId: string | null;
+  shell: string | null;
+  extraArgs: string[];
+  initialPrompt: string | null;
+  worktree: WorktreeInfo | null;
+  createdAt: number;
+  wasRunning: boolean;
+}
+
+export type ViewRef = { kind: "session"; id: string } | { kind: "cluster"; id: string };
+export interface UiState { view: ViewRef | null; sidebarWidth: number; sidebarHidden: boolean }
+export interface Route { model: string | null; effort: string | null }
+
+export interface Settings {
+  claudeCommand: string;
+  defaultShell: string | null;
+  defaults: { model: string | null; permissionMode: PermissionMode; effort: string | null };
+  tokenSaver: { enabled: boolean; roles: Record<string, Route> };
+  permissionArgs: { normal: string[]; auto: string[]; dangerous: string[] };
+  allowDangerous: boolean;
+  restorePolicy: RestorePolicy;
+  peerAwareness: boolean;
+  statusHooks: boolean;
+  conflictWarnings: boolean;
+  scrollbackMaxBytes: number;
+  passSessionName: boolean;
+  appearance: Appearance;
+  keybindings: Record<string, string>;
+  confirmOnDelete: boolean;
+}
+
+export interface Appearance {
+  theme: string;
+  accent: string | null;
+  density: "compact" | "comfortable" | "spacious" | string;
+  uiFontSize: number;
+  uiFontFamily: string | null;
+  terminalFontFamily: string | null;
+  terminalFontSize: number;
+  terminalLineHeight: number;
+  cursorStyle: "block" | "bar" | "underline" | string;
+  cursorBlink: boolean;
+  sidebarPosition: "left" | "right" | string;
+  paneGap: number;
+  cornerRadius: number;
+  showLegend: boolean;
+  showStatusBar: boolean;
+  showRoleChip: boolean;
+  showModelChip: boolean;
+  showModeChip: boolean;
+  showCwd: boolean;
+  reduceMotion: boolean;
+  customCss: string;
+}
+
+export interface TemplateSession {
+  name: string; relCwd: string; kind: SessionKind; role: string | null; model: string | null;
+  permissionMode: PermissionMode | null; effort: string | null; initialPrompt: string | null; isolate: boolean;
+}
+export interface Template { id: string; name: string; description: string; layout: Layout; sessions: TemplateSession[]; builtin: boolean }
+
+export interface Workspace {
+  version: number;
+  clusters: Cluster[];
+  sessions: SessionSpec[];
+  ui: UiState;
+  settings: Settings;
+  templates: Template[];
+}
+
+export interface StatusInfo {
+  status: Status; detail: string | null; exitCode: number | null; since: number; running: boolean; hookDriven: boolean;
+}
+export interface Resolved {
+  model: string | null; modelSource: string; effort: string | null; effortSource: string; mode: PermissionMode; modeSource: string;
+}
+export interface PlatformInfo {
+  os: string; isRoot: boolean; isAdmin: boolean; claudePath: string | null; exe: string; dataDir: string; logFile: string | null; version: string;
+}
+export interface Snapshot {
+  workspace: Workspace;
+  statuses: Record<string, StatusInfo>;
+  resolved: Record<string, Resolved>;
+  conflicts: Record<string, string[]>;
+  platform: PlatformInfo;
+  loadSource: string;
+}
+
+export interface NewSession {
+  name: string; cwd: string; clusterId: string | null; kind: SessionKind; role: string | null; model: string | null;
+  permissionMode: PermissionMode | null; effort: string | null; initialPrompt: string | null; shell: string | null;
+  isolate: boolean; start: boolean;
+}
+
+export const api = {
+  snapshot: () => invoke<Snapshot>("get_snapshot"),
+  createCluster: (name: string) => invoke<Cluster>("create_cluster", { name }),
+  updateCluster: (cluster: Cluster) => invoke<void>("update_cluster", { cluster }),
+  deleteCluster: (id: string, withSessions: boolean) => invoke<void>("delete_cluster", { id, withSessions }),
+  moveCluster: (id: string, before: string | null) => invoke<void>("move_cluster", { id, before }),
+  createSession: (input: NewSession) => invoke<SessionSpec>("create_session", { input }),
+  updateSession: (spec: SessionSpec) => invoke<boolean>("update_session", { spec }),
+  deleteSession: (id: string) => invoke<void>("delete_session", { id }),
+  moveSession: (id: string, clusterId: string | null, before: string | null) => invoke<void>("move_session", { id, clusterId, before }),
+  start: (id: string) => invoke<void>("start_session", { id }),
+  stop: (id: string) => invoke<void>("stop_session", { id }),
+  restart: (id: string, fresh: boolean) => invoke<void>("restart_session", { id, fresh }),
+  clearHistory: (id: string) => invoke<void>("clear_history", { id }),
+  attach: (id: string, onData: (bytes: Uint8Array) => void) => {
+    const ch = new Channel<ArrayBuffer | number[]>();
+    ch.onmessage = (m) => onData(m instanceof ArrayBuffer ? new Uint8Array(m) : Uint8Array.from(m));
+    return invoke<void>("attach", { id, onData: ch });
+  },
+  write: (id: string, data: string) => invoke<void>("write_input", { id, data }),
+  resize: (id: string, cols: number, rows: number) => invoke<void>("resize", { id, cols, rows }),
+  forward: (a: { from: string; to: string; text: string | null; lines: number; prefix: string | null; submit: boolean }) =>
+    invoke<void>("forward", a),
+  sendText: (id: string, text: string, submit: boolean) => invoke<void>("send_text", { id, text, submit }),
+  readScreen: (id: string, lines: number) => invoke<string>("read_screen", { id, lines }),
+  setUi: (ui: UiState) => invoke<void>("set_ui", { ui }),
+  updateSettings: (settings: Settings) => invoke<void>("update_settings", { settings }),
+  listTemplates: () => invoke<Template[]>("list_templates"),
+  applyTemplate: (id: string, base: string, clusterName: string | null) => invoke<Cluster>("apply_template", { id, base, clusterName }),
+  saveTemplate: (clusterId: string, name: string) => invoke<Template>("save_template", { clusterId, name }),
+  deleteTemplate: (id: string) => invoke<void>("delete_template", { id }),
+  onStatus: (cb: (id: string, info: StatusInfo) => void) =>
+    listen<{ id: string; info: StatusInfo }>("session-status", (e) => cb(e.payload.id, e.payload.info)),
+  onWorkspaceChanged: (cb: () => void) => listen("workspace-changed", () => cb()),
+};

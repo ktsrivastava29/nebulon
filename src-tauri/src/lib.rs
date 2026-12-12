@@ -1,0 +1,113 @@
+//! Nebulon — a lightweight desktop orchestrator for parallel Claude Code sessions.
+//!
+//! Layout:
+//! - [`model`]      persistent data model (workspace.json)
+//! - [`store`]      crash-safe atomic persistence
+//! - [`scrollback`] append-only per-session terminal history
+//! - [`core`]       session runtime: PTYs, status, forwarding (GUI-agnostic)
+//! - [`claude`]     Claude Code command lines, routing, resume, hooks
+//! - [`conflict`]   overlapping-folder detection and git worktree isolation
+//! - [`control`]    localhost control server for the CLI and hooks
+//! - [`cli`]        `nebulon <subcommand>` client
+//! - [`platform`]   OS differences (PATH, shells, privileges)
+
+pub mod claude;
+pub mod cli;
+mod commands;
+pub mod conflict;
+pub mod control;
+pub mod core;
+pub mod diag;
+pub mod model;
+pub mod platform;
+pub mod scrollback;
+pub mod store;
+pub mod templates;
+
+use crate::core::{Core, CoreEvent, EventSink};
+use std::path::PathBuf;
+use std::sync::Arc;
+use tauri::{Emitter, Manager};
+
+/// Private per-user data folder. Override with `NEBULON_DATA_DIR` (portable
+/// installs, tests).
+pub fn data_dir() -> PathBuf {
+    if let Some(d) = std::env::var_os("NEBULON_DATA_DIR") {
+        return PathBuf::from(d);
+    }
+    dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("nebulon")
+}
+
+struct TauriSink(tauri::AppHandle);
+
+impl EventSink for TauriSink {
+    fn emit(&self, ev: CoreEvent) {
+        let _ = match ev {
+            CoreEvent::Status { id, info } => self.0.emit("session-status", serde_json::json!({ "id": id, "info": info })),
+            CoreEvent::WorkspaceChanged => self.0.emit("workspace-changed", ()),
+        };
+    }
+}
+
+pub fn run() {
+    let app = tauri::Builder::default()
+        // Must be first: a second launch focuses the existing window instead of
+        // fighting over the same workspace file.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }))
+        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|app| {
+            diag::init(&data_dir());
+            let sink = Arc::new(TauriSink(app.handle().clone()));
+            let core = Core::new(data_dir(), sink)?;
+            control::start(core.clone())?;
+            app.manage(core.clone());
+            // Restore after the control server is up so children get its port.
+            std::thread::spawn(move || core.restore());
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::get_snapshot,
+            commands::create_cluster,
+            commands::update_cluster,
+            commands::delete_cluster,
+            commands::move_cluster,
+            commands::create_session,
+            commands::update_session,
+            commands::delete_session,
+            commands::move_session,
+            commands::start_session,
+            commands::stop_session,
+            commands::restart_session,
+            commands::clear_history,
+            commands::attach,
+            commands::write_input,
+            commands::resize,
+            commands::forward,
+            commands::read_screen,
+            commands::send_text,
+            commands::set_ui,
+            commands::update_settings,
+            commands::list_templates,
+            commands::apply_template,
+            commands::save_template,
+            commands::delete_template,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building Nebulon");
+
+    app.run(|handle, event| {
+        if let tauri::RunEvent::Exit = event {
+            if let Some(core) = handle.try_state::<Arc<Core>>() {
+                diag::info("shutting down");
+                core.shutdown();
+            }
+        }
+    });
+}
