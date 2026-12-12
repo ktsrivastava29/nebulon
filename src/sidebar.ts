@@ -17,6 +17,67 @@ const run = (p: Promise<unknown>) => p.catch((e) => toast(errMsg(e), "error", 70
 let filter = "";
 let lastSidebar = "";
 
+// ---- Multi-select: Ctrl/Cmd+click toggles a session, Shift+click selects a range.
+const selected = new Set<string>();
+let anchor: string | null = null;
+const clearSelection = () => { if (selected.size) { selected.clear(); store.emit(); } };
+document.addEventListener("keydown", (e) => {
+  const t = e.target as HTMLElement | null;
+  if (e.key === "Escape" && selected.size && !document.querySelector(".backdrop") && !t?.closest("input,textarea,.xterm")) clearSelection();
+});
+
+/** Sessions in the order the sidebar shows them. */
+const shownOrder = () => [...document.querySelectorAll<HTMLElement>(".tree [data-sid]")].map((el) => el.dataset.sid!);
+
+function pick(s: SessionSpec, e: MouseEvent): boolean {
+  if (e.shiftKey && anchor) {
+    const order = shownOrder();
+    const a = order.indexOf(anchor), b = order.indexOf(s.id);
+    if (a < 0 || b < 0) return false;
+    if (!(e.ctrlKey || e.metaKey)) selected.clear();
+    order.slice(Math.min(a, b), Math.max(a, b) + 1).forEach((id) => selected.add(id));
+  } else if (e.ctrlKey || e.metaKey) {
+    if (!selected.size && anchor && anchor !== s.id && store.session(anchor)) selected.add(anchor);
+    if (selected.has(s.id)) selected.delete(s.id); else selected.add(s.id);
+    anchor = s.id;
+  } else return false;
+  store.emit();
+  return true;
+}
+
+async function deleteSessions(ids: string[]) {
+  const list = ids.map((id) => store.session(id)).filter(Boolean) as SessionSpec[];
+  if (!list.length) return;
+  const names = list.slice(0, 6).map((s) => `“${s.name}”`).join(", ") + (list.length > 6 ? ` and ${list.length - 6} more` : "");
+  if (!(await confirmDialog(`Delete ${list.length} sessions?`, `${names} will be stopped and their saved history removed. The Claude conversations themselves are kept by Claude Code.`, `Delete ${list.length}`, "danger"))) return;
+  for (const s of list) {
+    await run(api.deleteSession(s.id));
+    disposeTerm(s.id);
+  }
+  selected.clear();
+  await store.refresh();
+  toast(`Deleted ${list.length} sessions`, "ok");
+}
+
+function multiMenu(ids: string[]): MenuItem[] {
+  const list = ids.map((id) => store.session(id)).filter(Boolean) as SessionSpec[];
+  const moveAll = (f: (s: SessionSpec) => Promise<unknown>) => async () => { for (const s of list) await run(f(s)); clearSelection(); };
+  return [
+    { label: `Start ${list.length}`, icon: "play", onClick: () => list.forEach((s) => run(api.start(s.id))) },
+    { label: `Stop ${list.length}`, icon: "stop", onClick: () => list.forEach((s) => run(api.stop(s.id))) },
+    { label: `Move ${list.length} to`, icon: "folder", submenu: [
+      { label: "Top level (no group or cluster)", icon: "x", onClick: moveAll((s) => api.setSessionGroup(s.id, null, null)) },
+      ...((store.ws.groups ?? []).length ? [{ sep: true }] : []),
+      ...(store.ws.groups ?? []).map((g) => ({ label: g.name, icon: "folder", onClick: moveAll((s) => api.setSessionGroup(s.id, g.id, null)) })),
+      ...(store.ws.clusters.length ? [{ sep: true }] : []),
+      ...store.ws.clusters.map((c) => ({ label: c.name, icon: "cluster", onClick: moveAll((s) => api.moveSession(s.id, c.id, null)) })),
+    ] },
+    { sep: true },
+    { label: "Clear selection", icon: "x", hint: "Esc", onClick: clearSelection },
+    { label: `Delete ${list.length} sessions…`, icon: "trash", danger: true, onClick: () => deleteSessions(list.map((s) => s.id)) },
+  ];
+}
+
 const STATUS_LABEL: Record<string, string> = {
   stopped: "Stopped", starting: "Starting", working: "Working", waiting: "Needs input", idle: "Ready", exited: "Exited", errored: "Error",
 };
@@ -185,15 +246,26 @@ function sessionRow(s: SessionSpec): HTMLElement {
   const active = (v?.kind === "session" && v.id === s.id) || (store.focused === s.id && !!inView);
   const conflicts = store.snap.conflicts[s.id];
   const name = h("span", { class: "name" }, s.name);
+  // In a side-by-side view that already shows this session, just focus its pane.
+  const openRow = () => (v && v.kind !== "session" && store.visibleSessions().includes(s.id) ? focusPane(s.id, { flash: true }) : store.setView({ kind: "session", id: s.id }));
   const row = h("div", {
-    class: `srow${active ? " active" : ""}${inView && !active ? " in-view" : ""}${store.attention.has(s.id) ? " attention" : ""}`,
+    class: `srow${selected.has(s.id) ? " selected" : ""}${active ? " active" : ""}${inView && !active ? " in-view" : ""}${store.attention.has(s.id) ? " attention" : ""}`,
     "data-sid": s.id,
     draggable: true,
-    title: `${s.cwd}${r?.model ? `\nmodel: ${r.model} (${r.modelSource})` : ""}`,
-    // In a side-by-side view that already shows this session, just focus its pane.
-    onClick: () => (v && v.kind !== "session" && store.visibleSessions().includes(s.id) ? focusPane(s.id, { flash: true }) : store.setView({ kind: "session", id: s.id })),
+    title: `${s.cwd}${r?.model ? `\nmodel: ${r.model} (${r.modelSource})` : ""}\nCtrl+click or Shift+click to select several`,
+    onClick: (e: MouseEvent) => {
+      if (pick(s, e)) return;
+      anchor = s.id;
+      if (selected.size) { selected.clear(); store.emit(); }
+      openRow();
+    },
     onDblclick: () => store.setView({ kind: "session", id: s.id }),
-    onContextmenu: (e: MouseEvent) => { e.preventDefault(); contextMenu(e.clientX, e.clientY, sessionMenu(s), e.currentTarget as HTMLElement); },
+    onContextmenu: (e: MouseEvent) => {
+      e.preventDefault();
+      if (selected.size > 1 && selected.has(s.id)) { contextMenu(e.clientX, e.clientY, multiMenu([...selected]), e.currentTarget as HTMLElement); return; }
+      if (selected.size) { selected.clear(); store.emit(); }
+      contextMenu(e.clientX, e.clientY, sessionMenu(s), e.currentTarget as HTMLElement);
+    },
     onDragstart: (e: DragEvent) => { dragging = { kind: "session", id: s.id }; e.dataTransfer!.effectAllowed = "move"; e.dataTransfer!.setData("text/plain", s.id); },
     onDragend: () => { dragging = null; },
   },
@@ -306,6 +378,12 @@ function groupBlock(g: Group): HTMLElement | null {
 
 export function renderSidebar(root: HTMLElement) {
   const ws = store.ws;
+  for (const id of [...selected]) if (!store.session(id)) selected.delete(id);
+  const selBar = selected.size ? h("div", { class: "sel-bar" },
+    h("span", {}, `${selected.size} selected`), h("span", { class: "spacer" }),
+    h("button", { class: "icon-btn", title: "More actions", onClick: (e: MouseEvent) => contextMenu(e.clientX, e.clientY, multiMenu([...selected]), e.currentTarget as HTMLElement) }, icon("more", 14)),
+    h("button", { class: "btn small danger", title: "Delete the selected sessions", onClick: () => deleteSessions([...selected]) }, icon("trash", 13), h("span", {}, "Delete")),
+    h("button", { class: "icon-btn", title: "Clear selection (Esc)", onClick: clearSelection }, icon("x", 14))) : null;
   const ungrouped = store.looseIn(null).filter(matches);
   const ungHead = h("div", { class: "section-head" }, h("span", {}, "Sessions"),
     h("button", { class: "icon-btn add", title: "New session", onClick: () => newSessionDialog() }, icon("plus", 14)));
@@ -346,7 +424,7 @@ export function renderSidebar(root: HTMLElement) {
       ungHead,
       ...ungrouped.map(sessionRow),
       !ws.sessions.length ? h("p", { class: "hint" }, "No sessions yet.") : null),
-    h("footer", { class: "legend-wrap" }, legend()),
+    h("footer", { class: "legend-wrap" }, selBar ?? legend()),
   );
   // Skip the swap when nothing changed (keeps hover, open menus, rename inputs).
   if (next.innerHTML === lastSidebar && root.childElementCount) return;

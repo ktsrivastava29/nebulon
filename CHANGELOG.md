@@ -4,6 +4,13 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.1.6] - 2026-12-13
+
+### Added
+- Import a conversation by pasting its command: put `claude --resume <id>` (or just the id) in the box at the top of the importer and it opens as a session right away. Options in the command are kept: `--dangerously-skip-permissions`, `--permission-mode`, `--model` and `--effort`. Skip-permissions still needs to be unlocked and confirmed.
+- Select several sessions in the sidebar with Ctrl+click (Cmd+click on macOS) or Shift+click, then delete, start, stop or move them together from the bar at the bottom of the sidebar or the right-click menu. Esc clears the selection.
+- In the importer, project folders fold and unfold, with Collapse all / Expand all. With many conversations only the most recent folder starts open. Search also matches conversation ids.
+
 ## [0.1.5] - 2026-12-13
 
 ### Fixed
