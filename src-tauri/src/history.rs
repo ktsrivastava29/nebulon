@@ -184,6 +184,31 @@ fn list_in(projects: &Path, in_nebulon: &HashSet<String>) -> Vec<Conversation> {
         .collect()
 }
 
+/// Ids of conversations changed after `since_ms` that Nebulon doesn't run.
+/// Only file names and timestamps are read, so this is cheap to poll.
+pub fn changed_outside(home: &Path, in_nebulon: &HashSet<String>, since_ms: u64) -> Vec<String> {
+    changed_outside_in(&crate::claude::claude_config_dir(home).join("projects"), in_nebulon, since_ms)
+}
+
+fn changed_outside_in(projects: &Path, in_nebulon: &HashSet<String>, since_ms: u64) -> Vec<String> {
+    let mut out = vec![];
+    for dir in fs::read_dir(projects).into_iter().flatten().flatten() {
+        for e in fs::read_dir(dir.path()).into_iter().flatten().flatten() {
+            let p = e.path();
+            let Some(id) = p.file_stem().and_then(|s| s.to_str()) else { continue };
+            if p.extension().and_then(|x| x.to_str()) != Some("jsonl") || in_nebulon.contains(id) || uuid::Uuid::parse_str(id).is_err() {
+                continue;
+            }
+            let m = e.metadata().ok().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map(|d| d.as_millis() as u64).unwrap_or(0);
+            if m > since_ms {
+                out.push(id.to_string());
+            }
+        }
+    }
+    out.sort();
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -232,5 +257,10 @@ mod tests {
         let c = &list_in(&projects, &set)[0];
         assert_eq!(c.title, "payments");
         assert!(c.in_nebulon);
+
+        // cheap watcher: by timestamp, minus Nebulon's own
+        assert_eq!(changed_outside_in(&projects, &HashSet::new(), 0).len(), 2); // incl. the empty one
+        assert!(!changed_outside_in(&projects, &set, 0).contains(&id.to_string()));
+        assert!(changed_outside_in(&projects, &HashSet::new(), u64::MAX).is_empty());
     }
 }

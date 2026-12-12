@@ -487,6 +487,12 @@ impl Core {
         crate::history::list(&self.env.home, &ids)
     }
 
+    /// Conversations active outside Nebulon since `since_ms` (cheap; ids only).
+    pub fn claude_outside(&self, since_ms: u64) -> Vec<String> {
+        let ids: std::collections::HashSet<String> = self.ws.lock().sessions.iter().filter_map(|s| s.claude_session_id.clone()).collect();
+        crate::history::changed_outside(&self.env.home, &ids, since_ms)
+    }
+
     pub fn create_group(&self, name: &str) -> Group {
         let g = Group {
             id: new_id(),

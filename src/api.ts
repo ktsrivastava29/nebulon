@@ -184,6 +184,7 @@ export const api = {
   importSkill: (path: string, replace: boolean) => invoke<SkillInfo>("import_skill", { path, replace }),
   scanSkillSource: (source: string) => invoke<{ skills: FoundSkill[]; temp: string | null }>("scan_skill_source", { source }),
   finishSkillImport: (temp: string) => invoke<void>("finish_skill_import", { temp }),
+  claudeOutside: (since: number) => invoke<string[]>("claude_outside", { since }),
   listClaudeConversations: () => invoke<ClaudeConversation[]>("list_claude_conversations"),
   listNotes: () => invoke<NoteInfo[]>("list_notes"),
   readNote: (id: string) => invoke<string>("read_note", { id }),

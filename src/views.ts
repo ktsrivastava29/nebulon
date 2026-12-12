@@ -2,7 +2,7 @@
 import { api, SessionSpec } from "./api";
 import { changeCount, toggleChanges } from "./changes";
 import { toggleNotes } from "./notes";
-import { importConversations } from "./adopt";
+import { importConversations, importOutside, outsideCount } from "./adopt";
 import { store } from "./state";
 import { h, contextMenu, menuFrom, toast, errMsg, shortPath } from "./ui";
 import { icon } from "./icons";
@@ -209,6 +209,8 @@ export function renderStatusBar(root: HTMLElement) {
     item("waiting", `${waiting} need${waiting === 1 ? "s" : ""} you`, waiting > 0),
     item("errored", `${errored} error${errored === 1 ? "" : "s"}`, errored > 0),
     h("span", { class: "spacer" }),
+    outsideCount() ? h("button", { class: "sb-item sb-btn sb-outside", title: "Claude Code is being used outside Nebulon (in a terminal or editor). Click to bring those conversations in.", onClick: () => importOutside() },
+      icon("terminal", 12), `${outsideCount()} Claude outside · Import`) : "",
     h("button", { class: "sb-item sb-btn", title: "Default model for new and restarted sessions. Click to change.", onClick: (e: MouseEvent) => menuFrom(e, defaultModelMenu(), "left", true) },
       icon("bolt", 12), `Default: ${modelLabel(store.ws.settings.defaults.model)}`),
     h("button", { class: `sb-item sb-btn${store.ws.ui.changesOpen ? " on" : ""}`, title: `Show which files sessions are changing (${pretty(comboFor("toggleChanges"))})`, onClick: () => toggleChanges() },

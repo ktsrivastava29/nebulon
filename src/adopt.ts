@@ -17,6 +17,35 @@ function ago(ms: number): string {
 const base = (p: string) => p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p;
 const usable = (c: ClaudeConversation) => !c.inNebulon && c.cwdExists;
 
+// ---- Notice Claude Code conversations active outside Nebulon while it runs.
+let outside: string[] = [];
+const seen = new Set<string>();
+let notify: () => void = () => {};
+
+/** Conversations active outside Nebulon since it started, not yet looked at. */
+export const outsideCount = () => outside.length;
+
+async function pollOutside(since: number) {
+  try {
+    const ids = (await api.claudeOutside(since)).filter((id) => !seen.has(id));
+    if (ids.join() !== outside.join()) { outside = ids; notify(); }
+  } catch { /* Claude folder missing: nothing to show */ }
+}
+
+export function watchOutside(onChange: () => void) {
+  notify = onChange;
+  const since = Date.now();
+  setInterval(() => void pollOutside(since), 45_000);
+}
+
+/** Open the importer from the notice: what's there now counts as seen. */
+export function importOutside() {
+  outside.forEach((id) => seen.add(id));
+  outside = [];
+  notify();
+  void importConversations();
+}
+
 export async function importConversations() {
   const busy = toast("Looking for Claude Code conversations…", "info", 30000);
   let all: ClaudeConversation[];

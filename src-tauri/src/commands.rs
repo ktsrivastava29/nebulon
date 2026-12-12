@@ -190,6 +190,12 @@ pub async fn list_claude_conversations(core: C<'_>) -> Res<Vec<crate::history::C
     tauri::async_runtime::spawn_blocking(move || core.claude_conversations()).await.map_err(|x| x.to_string())
 }
 
+#[tauri::command]
+pub async fn claude_outside(core: C<'_>, since: u64) -> Res<Vec<String>> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.claude_outside(since)).await.map_err(|x| x.to_string())
+}
+
 // ---------------------------------------------------------------- notes
 
 #[tauri::command]

@@ -5,6 +5,7 @@ import { store } from "./state";
 import { h, contextMenu, MenuItem, toast, errMsg, confirmDialog, promptDialog } from "./ui";
 import { icon } from "./icons";
 import { newSessionDialog, sessionSettingsDialog, clusterSettingsDialog, forwardDialog, broadcastDialog, templatesDialog } from "./dialogs";
+import { importConversations } from "./adopt";
 import { settingsDialog } from "./settings";
 import { openPalette } from "./palette";
 import { clearTerm, disposeTerm } from "./terminals";
@@ -327,6 +328,7 @@ export function renderSidebar(root: HTMLElement) {
       h("span", { class: "logo" }), h("span", { class: "title" }, "Nebulon"),
       h("span", { class: "spacer" }),
       h("button", { class: "icon-btn", title: `Command palette (${pretty(comboFor("palette"))})`, onClick: () => openPalette() }, icon("command", 15)),
+      h("button", { class: "icon-btn", title: `Import Claude Code conversations from terminals and editors (${pretty(comboFor("importConversations"))})`, onClick: () => importConversations() }, icon("import", 15)),
       h("button", { class: "icon-btn", title: `Templates (${pretty(comboFor("templates"))})`, onClick: () => templatesDialog() }, icon("templates", 15)),
       h("button", { class: "icon-btn", title: `Settings (${pretty(comboFor("settings"))})`, onClick: () => settingsDialog() }, icon("settings", 15))),
     h("div", { class: "actions" },

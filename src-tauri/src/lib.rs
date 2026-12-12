@@ -102,6 +102,7 @@ pub fn run() {
             commands::scan_skill_source,
             commands::finish_skill_import,
             commands::list_claude_conversations,
+            commands::claude_outside,
             commands::list_notes,
             commands::read_note,
             commands::save_note,

@@ -475,3 +475,4 @@ button.chip.files:hover { color: var(--text); border-color: var(--border2); }
 .form .row input[type="search"] { flex: 1; }
 .adopt-folder { flex: none; }
 .welcome .linkish, .row.center + .linkish { margin-top: 14px; }
+.sb-outside { color: var(--accent); }
