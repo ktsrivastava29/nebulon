@@ -213,6 +213,15 @@ impl Core {
         let store = Store::new(&data_dir)?;
         let (ws, load_source) = store.load();
         crate::skills::clean_import_tmp(&data_dir);
+        // Only trust the session list when the workspace file itself loaded:
+        // a recovered or fresh workspace must never cost anyone their history.
+        if matches!(load_source, crate::store::LoadSource::Main) {
+            let ids: Vec<String> = ws.sessions.iter().map(|s| s.id.clone()).collect();
+            let n = sweep_orphans(&data_dir, &ids);
+            if n > 0 {
+                crate::diag::info(format!("removed {n} leftover files of deleted sessions"));
+            }
+        }
         let hooks_file = data_dir.join("claude-hooks.json");
         let hooks = serde_json::to_vec_pretty(&claude::hooks_settings_json(&env.exe))?;
         crate::store::write_atomic(&hooks_file, &hooks)?;
@@ -687,6 +696,8 @@ impl Core {
         }
         self.touched.lock().remove(id);
         crate::changes::save(&self.data_dir, id, &[]);
+        // Also when the session never ran this launch (no runtime to clear).
+        let _ = std::fs::remove_file(self.data_dir.join("scrollback").join(format!("{}.log", file_safe(id))));
         self.mutate(|ws| {
             ws.sessions.retain(|s| s.id != id);
             ws.normalize();
@@ -1352,6 +1363,28 @@ impl Core {
 
 /// File-name-safe form of a session id. Ids are UUIDs, but never let one
 /// reach the filesystem with separators or `..` in it.
+/// Delete scrollback and change lists left by sessions that no longer exist
+/// (deleted while not loaded, or lost in a crash). Runs once at startup.
+pub fn sweep_orphans(data_dir: &Path, session_ids: &[String]) -> usize {
+    let keep: std::collections::HashSet<String> = session_ids.iter().map(|id| file_safe(id)).collect();
+    let mut removed = 0;
+    for (dir, exts) in [("scrollback", &["log", "tmp"][..]), ("changes", &["json"][..])] {
+        for e in std::fs::read_dir(data_dir.join(dir)).into_iter().flatten().flatten() {
+            let p = e.path();
+            if !p.is_file() || !p.extension().and_then(|x| x.to_str()).map(|x| exts.contains(&x)).unwrap_or(false) {
+                continue;
+            }
+            // "<id>.log", "<id>.log.tmp" or "<id>.json"
+            let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            let stem = name.split('.').next().unwrap_or("");
+            if !keep.contains(stem) && std::fs::remove_file(&p).is_ok() {
+                removed += 1;
+            }
+        }
+    }
+    removed
+}
+
 fn file_safe(id: &str) -> String {
     let s: String = id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).take(80).collect();
     if s.is_empty() { "_".into() } else { s }
@@ -1378,4 +1411,27 @@ fn common_base(dirs: &[PathBuf]) -> Option<PathBuf> {
         }
     }
     Some(base)
+}
+
+#[cfg(test)]
+mod sweep_tests {
+    use super::*;
+
+    #[test]
+    fn sweep_removes_only_files_of_deleted_sessions() {
+        let t = tempfile::tempdir().unwrap();
+        let d = t.path();
+        std::fs::create_dir_all(d.join("scrollback")).unwrap();
+        std::fs::create_dir_all(d.join("changes")).unwrap();
+        let live = "11111111-aaaa-4bbb-8ccc-000000000001".to_string();
+        let gone = "22222222-aaaa-4bbb-8ccc-000000000002";
+        for f in [format!("scrollback/{live}.log"), format!("changes/{live}.json"), format!("scrollback/{gone}.log"), format!("scrollback/{gone}.log.tmp"), format!("changes/{gone}.json"), "scrollback/readme.txt".into()] {
+            std::fs::write(d.join(f), "x").unwrap();
+        }
+        assert_eq!(sweep_orphans(d, std::slice::from_ref(&live)), 3);
+        assert!(d.join(format!("scrollback/{live}.log")).exists());
+        assert!(d.join(format!("changes/{live}.json")).exists());
+        assert!(!d.join(format!("scrollback/{gone}.log")).exists());
+        assert!(d.join("scrollback/readme.txt").exists(), "unknown file types are left alone");
+    }
 }
