@@ -4,7 +4,11 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-12
+
 ### Added
+- One-command install: `install.ps1` (Windows) and `install.sh` (macOS/Linux) download the latest release, verify its SHA-256 checksum and install it with the `nebulon` command on PATH.
+- Releases now include `SHA256SUMS.txt` and are published automatically once every platform is built.
 - **Groups**: named folders in the sidebar for a piece of work. A group holds sessions directly (no cluster needed) and clusters. Click a group to see all its sessions side by side; drag sessions and clusters in or out; right-click for rename, layout, start/stop all.
 - "Put in" picker in the session dialogs to place a session at the top level, in a group, or in a cluster.
 - A copy of Nebulon started with its own `NEBULON_DATA_DIR` can run alongside the main one.

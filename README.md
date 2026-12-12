@@ -51,13 +51,36 @@ Nebulon is a terminal multiplexer built for that workflow:
 
 ## Install
 
-Download the installer for your platform from **[Releases](../../releases)**:
+One command. It downloads the latest release, checks its SHA-256 checksum, and installs it with the `nebulon` command on your PATH.
+
+**Windows** (PowerShell, no admin needed):
+
+```powershell
+irm https://raw.githubusercontent.com/ktsrivastava29/nebulon/main/scripts/install.ps1 | iex
+```
+
+**macOS / Linux**:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/ktsrivastava29/nebulon/main/scripts/install.sh | sh
+```
+
+Run the same command again to update. You can read both scripts first: [install.ps1](scripts/install.ps1), [install.sh](scripts/install.sh).
+
+<details>
+<summary>Manual download and uninstall</summary>
+
+Or download the installer for your platform from **[Releases](../../releases)**:
 
 | OS | File | Notes |
 |---|---|---|
 | Windows 10/11 | `Nebulon_x.y.z_x64-setup.exe` (per-user, no admin) or `.msi` | WebView2 is preinstalled on Win 11; the installer fetches it on Win 10 if missing. |
 | macOS 12+ | `Nebulon_x.y.z_aarch64.dmg` (Apple Silicon) / `_x64.dmg` (Intel) | Unsigned builds: `xattr -dr com.apple.quarantine /Applications/Nebulon.app` |
 | Linux | `.AppImage` (any distro), `.deb`, `.rpm` | Needs WebKitGTK 4.1 (preinstalled on most desktops). |
+
+**Uninstall:** Windows: *Settings → Apps → Nebulon*. macOS: delete `Nebulon.app` and `~/.local/bin/nebulon`. Linux: `sudo apt remove nebulon` / `sudo dnf remove nebulon`, or delete `~/.local/bin/nebulon` (AppImage). Your sessions stay in the data folder (see below) until you delete it.
+
+</details>
 
 **Requirement:** [Claude Code](https://docs.anthropic.com/en/docs/claude-code) on your `PATH`, or its full path set in *Settings → Claude command*. Nebulon reads your login shell's `PATH`, so a `claude` installed with npm, Homebrew or the native installer is found even when you launch Nebulon from the Dock or Start menu.
 
