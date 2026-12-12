@@ -113,6 +113,13 @@ pub async fn restart_session(core: C<'_>, id: String, fresh: bool) -> Res<()> {
     core.inner().restart_session(&id, fresh).map_err(e)
 }
 
+/// Open a web link from a terminal in the system browser. Only http(s) URLs
+/// are accepted, and the URL is passed as a single argument (no shell).
+#[tauri::command]
+pub async fn open_url(url: String) -> Res<()> {
+    crate::platform::open_url(&url).map_err(e)
+}
+
 #[tauri::command]
 pub async fn clear_history(core: C<'_>, id: String) -> Res<()> {
     core.clear_history(&id);

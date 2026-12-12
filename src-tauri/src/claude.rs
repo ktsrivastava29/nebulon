@@ -3,7 +3,7 @@
 
 use crate::model::*;
 use crate::platform::{self, EnvInfo};
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, bail, Result};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -161,15 +161,23 @@ pub fn plan(i: PlanInput) -> Result<LaunchPlan> {
         }
     };
 
+    // Values are bound with `--flag=value` so a value that starts with `-`
+    // can never be parsed as another flag.
     if let Some(m) = &i.resolved.model {
-        args.extend(["--model".into(), m.clone()]);
+        if !valid_model(m) {
+            bail!("invalid model name {m:?}: use letters, digits and . _ - : / [ ]");
+        }
+        args.push(format!("--model={m}"));
     }
     if let Some(e) = &i.resolved.effort {
-        args.extend(["--effort".into(), e.clone()]);
+        if !valid_effort(e) {
+            bail!("invalid effort {e:?}: use low, medium, high, xhigh or max");
+        }
+        args.push(format!("--effort={e}"));
     }
     args.extend(s.permission_args.for_mode(i.resolved.mode).iter().cloned());
     if s.pass_session_name && !i.spec.name.trim().is_empty() {
-        args.extend(["--name".into(), i.spec.name.clone()]);
+        args.push(format!("--name={}", i.spec.name));
     }
     if let Some(h) = i.hooks_file {
         args.extend(["--settings".into(), h.to_string_lossy().into_owned()]);
@@ -181,6 +189,9 @@ pub fn plan(i: PlanInput) -> Result<LaunchPlan> {
     if !resumed {
         if let Some(p) = nonempty(&i.spec.initial_prompt) {
             if i.spec.claude_session_id.is_none() {
+                // `--` ends option parsing: the prompt is always text, never a
+                // flag such as --dangerously-skip-permissions or --settings.
+                args.push("--".into());
                 args.push(p);
             }
         }
@@ -188,6 +199,19 @@ pub fn plan(i: PlanInput) -> Result<LaunchPlan> {
 
     let (program, args) = platform::wrap_script(program, args);
     Ok(LaunchPlan { program, args, notes, claude_session_id: Some(claude_id), resumed })
+}
+
+/// Model ids and aliases Claude accepts (`opus`, `claude-sonnet-5-5`, `sonnet[1m]`, ...).
+pub fn valid_model(m: &str) -> bool {
+    let m = m.trim();
+    !m.is_empty()
+        && m.len() <= 100
+        && !m.starts_with('-')
+        && m.chars().all(|c| c.is_ascii_alphanumeric() || "._-:/[]".contains(c))
+}
+
+pub fn valid_effort(e: &str) -> bool {
+    matches!(e.trim(), "low" | "medium" | "high" | "xhigh" | "max")
 }
 
 /// Claude Code hooks that report status back to Nebulon. Each hook runs
@@ -249,6 +273,17 @@ mod tests {
         // nothing anywhere -> Claude's own default
         let r = resolve(&SessionSpec::default(), None, &s2);
         assert_eq!((r.model, r.model_source.as_str()), (None, "claude"));
+    }
+
+    #[test]
+    fn model_and_effort_validation() {
+        for ok in ["opus", "claude-sonnet-5-5", "sonnet[1m]", "us.anthropic.claude-opus-5-5:0", "opusplan"] {
+            assert!(valid_model(ok), "{ok}");
+        }
+        for bad in ["--dangerously-skip-permissions", "-x", "opus;calc", "a b", "", "x'y"] {
+            assert!(!valid_model(bad), "{bad}");
+        }
+        assert!(valid_effort("high") && !valid_effort("--x") && !valid_effort("ultra"));
     }
 
     #[test]

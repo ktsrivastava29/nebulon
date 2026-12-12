@@ -83,6 +83,7 @@ pub fn run() {
             commands::update_cluster,
             commands::delete_cluster,
             commands::move_cluster,
+            commands::open_url,
             commands::create_group,
             commands::update_group,
             commands::delete_group,

@@ -155,6 +155,7 @@ export const api = {
     ch.onmessage = (m) => onData(m instanceof ArrayBuffer ? new Uint8Array(m) : Uint8Array.from(m));
     return invoke<void>("attach", { id, onData: ch });
   },
+  openUrl: (url: string) => invoke<void>("open_url", { url }),
   write: (id: string, data: string) => invoke<void>("write_input", { id, data }),
   resize: (id: string, cols: number, rows: number) => invoke<void>("resize", { id, cols, rows }),
   forward: (a: { from: string; to: string; text: string | null; lines: number; prefix: string | null; submit: boolean }) =>

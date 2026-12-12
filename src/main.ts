@@ -12,6 +12,9 @@ import { applyAppearance, DEFAULT_APPEARANCE } from "./themes";
 import { actionFor, setOverrides } from "./keys";
 import { openPalette, registerActions, runAction } from "./palette";
 
+// Never open in-app popup windows; links go through api.openUrl instead.
+window.open = () => null;
+
 async function boot() {
   const app = document.getElementById("app")!;
   try {

@@ -187,6 +187,10 @@ pub struct Core {
     sink: Arc<dyn EventSink>,
     pub env: EnvInfo,
     control: Mutex<Option<(u16, String)>>,
+    /// Per-session control tokens (session id -> token). A child process only
+    /// ever sees its own session's token, so the control server can tell who
+    /// is calling without trusting anything in the request.
+    session_tokens: Mutex<HashMap<String, String>>,
     dirty: AtomicBool,
     shutting_down: AtomicBool,
     roots: conflict::RootCache,
@@ -213,6 +217,7 @@ impl Core {
             sink,
             env,
             control: Mutex::new(None),
+            session_tokens: Mutex::new(HashMap::new()),
             dirty: AtomicBool::new(false),
             shutting_down: AtomicBool::new(false),
             roots: conflict::RootCache::default(),
@@ -273,6 +278,42 @@ impl Core {
         *self.control.lock() = Some((port, token));
     }
 
+    /// The control token handed to one session's processes (created on first use).
+    pub fn session_token(&self, id: &str) -> String {
+        self.session_tokens.lock().entry(id.to_string()).or_insert_with(|| new_id().replace('-', "")).clone()
+    }
+
+    /// Who a control token belongs to: `Some(None)` = the user (master token from
+    /// control.json), `Some(Some(id))` = a session, `None` = nobody.
+    pub fn token_owner(&self, token: &str) -> Option<Option<String>> {
+        if let Some((_, master)) = self.control.lock().as_ref() {
+            if crate::control::ct_eq(token, master) {
+                return Some(None);
+            }
+        }
+        let tokens = self.session_tokens.lock();
+        let mut found = None;
+        for (sid, t) in tokens.iter() {
+            if crate::control::ct_eq(token, t) {
+                found = Some(sid.clone());
+            }
+        }
+        found.map(Some)
+    }
+
+    /// Privilege of a session for control-API checks: what it could do to the
+    /// machine. 1 = Claude asking before risky actions, 2 = Claude auto mode,
+    /// 3 = unrestricted (skip-permissions Claude, or a plain shell).
+    pub fn privilege(&self, id: &str) -> u8 {
+        let ws = self.ws.lock();
+        let Some(s) = ws.session(id) else { return 0 };
+        if s.kind == SessionKind::Shell {
+            return 3;
+        }
+        let cl = s.cluster_id.as_ref().and_then(|c| ws.cluster(c));
+        privilege_of(claude::resolve(s, cl, &ws.settings).mode)
+    }
+
     pub fn workspace(&self) -> Workspace {
         self.ws.lock().clone()
     }
@@ -295,7 +336,7 @@ impl Core {
             .or_insert_with(|| {
                 Arc::new(SessionRt {
                     output: Mutex::new(Output {
-                        log: Scrollback::open(self.data_dir.join("scrollback").join(format!("{id}.log")), max),
+                        log: Scrollback::open(self.data_dir.join("scrollback").join(format!("{}.log", file_safe(id))), max),
                         subs: vec![],
                     }),
                     status: Mutex::new(StatusInfo::default()),
@@ -707,9 +748,9 @@ impl Core {
         cmd.env("NEBULON_SESSION_ID", id);
         cmd.env("NEBULON_SESSION_NAME", &spec.name);
         cmd.env("NEBULON_CLI", &self.env.exe);
-        if let Some((port, token)) = self.control.lock().clone() {
+        if let Some((port, _)) = self.control.lock().clone() {
             cmd.env("NEBULON_PORT", port.to_string());
-            cmd.env("NEBULON_TOKEN", token);
+            cmd.env("NEBULON_TOKEN", self.session_token(id));
         }
         let mut child = pair
             .slave
@@ -924,6 +965,8 @@ impl Core {
             rt.output.lock().log.flush();
         }
         self.save_now();
+        // The control token is useless once the app is gone; don't leave it around.
+        let _ = std::fs::remove_file(self.data_dir.join("control.json"));
     }
 
     // ---------------------------------------------------------------- terminal io
@@ -1129,7 +1172,10 @@ impl Core {
         c.layout = t.layout;
         self.update_cluster(c.clone())?;
         for ts in &t.sessions {
-            let dir = Path::new(base).join(&ts.rel_cwd);
+            // Templates may only point inside the chosen project folder.
+            let rel = Path::new(&ts.rel_cwd);
+            let inside = rel.components().all(|c| matches!(c, std::path::Component::Normal(_) | std::path::Component::CurDir));
+            let dir = if inside { Path::new(base).join(rel) } else { PathBuf::from(base) };
             let cwd = if dir.is_dir() { dir } else { PathBuf::from(base) };
             let mode = ts.permission_mode.filter(|m| *m != PermissionMode::Dangerous || self.check_dangerous(&self.ws.lock().settings).is_ok());
             self.create_session(NewSession {
@@ -1192,6 +1238,21 @@ impl Core {
     pub fn delete_template(&self, id: &str) {
         self.mutate(|ws| ws.templates.retain(|t| t.id != id));
         self.changed();
+    }
+}
+
+/// File-name-safe form of a session id. Ids are UUIDs, but never let one
+/// reach the filesystem with separators or `..` in it.
+fn file_safe(id: &str) -> String {
+    let s: String = id.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).take(80).collect();
+    if s.is_empty() { "_".into() } else { s }
+}
+
+pub fn privilege_of(mode: PermissionMode) -> u8 {
+    match mode {
+        PermissionMode::Normal => 1,
+        PermissionMode::Auto => 2,
+        PermissionMode::Dangerous => 3,
     }
 }
 

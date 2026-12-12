@@ -166,7 +166,7 @@ pub fn wrap_script(program: PathBuf, args: Vec<String>) -> (PathBuf, Vec<String>
     if !cfg!(windows) || !matches!(ext.as_str(), "cmd" | "bat" | "ps1") {
         return (program, args);
     }
-    let q = |s: &str| format!("'{}'", s.replace('\'', "''"));
+    let q = |s: &str| ps_quote(s);
     let mut script = format!("& {}", q(&program.to_string_lossy()));
     for a in &args {
         script.push(' ');
@@ -176,6 +176,58 @@ pub fn wrap_script(program: PathBuf, args: Vec<String>) -> (PathBuf, Vec<String>
     let ps = which::which("pwsh.exe").or_else(|_| which::which("powershell.exe"))
         .unwrap_or_else(|_| PathBuf::from("powershell.exe"));
     (ps, vec!["-NoLogo".into(), "-NoProfile".into(), "-ExecutionPolicy".into(), "Bypass".into(), "-Command".into(), script])
+}
+
+/// Quote a string as a PowerShell single-quoted literal. PowerShell treats
+/// the typographic quotes U+2018..U+201B like `'`, so all of them are
+/// doubled; otherwise a value such as `x’; calc; ’` would break out.
+pub fn ps_quote(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push('\'');
+    for c in s.chars() {
+        if matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}') {
+            out.push(c);
+        }
+        out.push(c);
+    }
+    out.push('\'');
+    out
+}
+
+/// Is this a plain web link that is safe to hand to the OS browser?
+pub fn is_web_url(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    (lower.starts_with("https://") || lower.starts_with("http://"))
+        && url.len() <= 4096
+        && !url.chars().any(|c| c.is_control() || c.is_whitespace() || c == '"' || c == '`')
+}
+
+/// Open an http(s) URL in the default browser, without going through a shell.
+pub fn open_url(url: &str) -> anyhow::Result<()> {
+    if !is_web_url(url) {
+        anyhow::bail!("only http and https links can be opened");
+    }
+    #[cfg(windows)]
+    let mut cmd = {
+        use std::os::windows::process::CommandExt;
+        let mut c = Command::new("rundll32.exe");
+        c.args(["url.dll,FileProtocolHandler", url]).creation_flags(0x0800_0000);
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = Command::new("open");
+        c.arg(url);
+        c
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut cmd = {
+        let mut c = Command::new("xdg-open");
+        c.arg(url);
+        c
+    };
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
+    Ok(())
 }
 
 /// Run git and return trimmed stdout on success.
@@ -244,6 +296,45 @@ mod tests {
     fn wrap_cmd_quotes() {
         let (_, a) = wrap_script(PathBuf::from(r"C:\npm\claude.cmd"), vec!["it's here".into(), "--model".into()]);
         assert_eq!(a.last().unwrap(), r"& 'C:\npm\claude.cmd' 'it''s here' '--model'; exit $LASTEXITCODE");
+    }
+
+    #[test]
+    fn ps_quote_doubles_every_quote_kind() {
+        assert_eq!(ps_quote("a'b"), "'a''b'");
+        assert_eq!(ps_quote("x\u{2019}y"), "'x\u{2019}\u{2019}y'");
+        assert_eq!(ps_quote("\u{2018}\u{201A}\u{201B}"), "'\u{2018}\u{2018}\u{201A}\u{201A}\u{201B}\u{201B}'");
+    }
+
+    /// Real PowerShell: injection payloads must come back as literal text.
+    #[cfg(windows)]
+    #[test]
+    fn ps_quote_blocks_injection_in_real_powershell() {
+        let payloads = [
+            "x'; Write-Output INJECTED; '",
+            "x\u{2019}; Write-Output INJECTED; \u{2019}",
+            "x\u{2018}; Write-Output INJECTED; \u{201B}",
+            "$(Write-Output INJECTED)",
+            "`; Write-Output INJECTED",
+            "don\u{2019}t break",
+        ];
+        for p in payloads {
+            let out = std::process::Command::new("powershell.exe")
+                .args(["-NoLogo", "-NoProfile", "-Command", &format!("[Console]::OutputEncoding=[Text.Encoding]::UTF8; Write-Output {}", ps_quote(p))])
+                .output()
+                .expect("powershell");
+            let text = String::from_utf8_lossy(&out.stdout);
+            assert_eq!(text.trim_end(), p, "payload not literal: {p:?} -> {text:?}");
+            assert!(!text.lines().any(|l| l.trim() == "INJECTED"), "executed: {p:?}");
+        }
+    }
+
+    #[test]
+    fn web_url_filter() {
+        assert!(is_web_url("https://example.com/a?b=c#d"));
+        assert!(is_web_url("HTTP://example.com"));
+        for bad in ["file:///etc/passwd", "javascript:alert(1)", "ms-settings:", "https://x.com/\" & calc", "https://a b", "ftp://x", "https://x\n"] {
+            assert!(!is_web_url(bad), "{bad}");
+        }
     }
 
     #[test]

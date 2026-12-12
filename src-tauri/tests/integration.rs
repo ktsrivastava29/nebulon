@@ -138,9 +138,44 @@ fn control_server_hooks_and_peers() {
     control::request(port, &token, json!({"cmd":"hook","session":a.id,"event":"Stop"}), t).unwrap();
     assert_eq!(core.status(&a.id).status, Status::Idle);
 
-    // privilege escalation via spawn is refused
-    let err = control::request(port, &token, json!({"cmd":"spawn","name":"x","mode":"dangerous","caller":a.id}), t).unwrap_err();
-    assert!(err.to_string().contains("skip-permissions"), "{err}");
+    // --- authorization: the caller is whoever owns the token ---
+    // A normal-mode Claude session (not started: it only needs a token).
+    let low = core
+        .create_session(NewSession { name: "lowpriv".into(), cwd: work.path().to_string_lossy().into(), start: false, ..Default::default() })
+        .unwrap();
+    let low_tok = core.session_token(&low.id);
+    assert_ne!(low_tok, token, "sessions never get the master token");
+    let denied = |req: serde_json::Value, what: &str| {
+        let err = control::request(port, &low_tok, req, t).unwrap_err().to_string();
+        assert!(err.contains("permission denied"), "{what}: {err}");
+    };
+    // spawning anything more powerful is refused, however it is asked for
+    denied(json!({"cmd":"spawn","name":"x","mode":"dangerous"}), "explicit dangerous");
+    denied(json!({"cmd":"spawn","name":"x","kind":"shell"}), "shell");
+    denied(json!({"cmd":"spawn","name":"x","shellCmd":"calc.exe"}), "shell command");
+    denied(json!({"cmd":"spawn","name":"x","mode":"auto"}), "auto");
+    let danger_cluster = core.create_cluster("Danger");
+    core.mutate(|w| w.settings.allow_dangerous = true);
+    core.update_cluster(Cluster { permission_mode: Some(PermissionMode::Dangerous), ..danger_cluster.clone() }).unwrap();
+    core.mutate(|w| w.settings.allow_dangerous = false);
+    denied(json!({"cmd":"spawn","name":"x","cluster":"Danger"}), "inherited from cluster");
+    // claiming to be a more powerful session changes nothing
+    denied(json!({"cmd":"spawn","name":"x","mode":"dangerous","caller":a.id}), "spoofed caller");
+    // driving a more powerful session (a shell) is refused
+    denied(json!({"cmd":"send","target":"tester","text":"echo PWNED"}), "send to shell");
+    denied(json!({"cmd":"send","target":"tester","text":"x","raw":true}), "raw keys to shell");
+    denied(json!({"cmd":"restart","target":"tester"}), "restart shell");
+    denied(json!({"cmd":"stop","target":"tester"}), "stop shell");
+    // reading and listing stay allowed
+    control::request(port, &low_tok, json!({"cmd":"list"}), t).unwrap();
+    // a session can only report its own hook status
+    control::request(port, &low_tok, json!({"cmd":"hook","session":a.id,"event":"UserPromptSubmit"}), t).unwrap();
+    assert_eq!(core.status(&a.id).status, Status::Idle, "hook for another session was applied");
+    // stale or made-up tokens are rejected
+    assert!(control::request(port, &format!("{low_tok}x"), json!({"cmd":"list"}), t).is_err());
+    // the user (master token) is not limited by session privileges, only by the Safety lock
+    let err = control::request(port, &token, json!({"cmd":"spawn","name":"x","mode":"dangerous"}), t).unwrap_err().to_string();
+    assert!(err.contains("locked"), "user hits only the Safety lock: {err}");
 
     // forward: builder screen -> tester as a fenced block
     core.forward(&a.id, &b.id, Some("RESULT_LINE".into()), 10, None, false).unwrap();
@@ -233,8 +268,8 @@ fn failed_resume_falls_back_to_fresh_conversation() {
     let lines: Vec<&str> = log.lines().collect();
     assert!(lines[0].contains("--resume") && lines[0].contains(&old), "first try resumes: {log}");
     assert!(lines[1].contains("--session-id"), "then fresh: {log}");
-    assert!(lines[1].contains("--model haiku") && lines[1].contains("--effort low"), "role routing applied: {log}");
-    assert!(lines[1].contains("--name tester"), "{log}");
+    assert!(lines[1].contains("--model=haiku") && lines[1].contains("--effort=low"), "role routing applied: {log}");
+    assert!(lines[1].contains("--name=tester"), "{log}");
     assert!(text(&out).contains("starting a fresh one"));
     let cid = core.workspace().session(&spec.id).unwrap().claude_session_id.clone().unwrap();
     assert_ne!(cid, old, "new conversation id persisted for the next restore");

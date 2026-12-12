@@ -49,7 +49,8 @@ export function getTerm(id: string): Term {
   const term = new Terminal({ ...options(), scrollback: 10000, allowTransparency: false, macOptionIsMeta: true });
   const fit = new FitAddon();
   term.loadAddon(fit);
-  term.loadAddon(new WebLinksAddon());
+  // Links open in the system browser (http/https only, checked again in Rust).
+  term.loadAddon(new WebLinksAddon((e, uri) => { e.preventDefault(); api.openUrl(uri).catch((err) => toast(errMsg(err), "warn")); }));
   const el = document.createElement("div");
   el.className = "term-host";
   term.open(el);

@@ -30,7 +30,7 @@ pub enum LoadSource {
 impl Store {
     pub fn new(dir: impl Into<PathBuf>) -> Result<Self> {
         let dir = dir.into();
-        fs::create_dir_all(&dir).with_context(|| format!("create {}", dir.display()))?;
+        make_private_dir(&dir)?;
         Ok(Self { dir })
     }
 
@@ -104,6 +104,19 @@ pub fn write_synced(path: &Path, bytes: &[u8]) -> Result<()> {
 }
 
 /// Write a file atomically (tmp + rename). Used for small side files.
+/// Create a folder only the current user can open (0700 on Unix; on Windows
+/// the per-user profile folder already restricts access). Everything Nebulon
+/// stores (control token, workspace, terminal history) lives under it.
+pub fn make_private_dir(dir: &Path) -> Result<()> {
+    fs::create_dir_all(dir).with_context(|| format!("create {}", dir.display()))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700)).with_context(|| format!("secure {}", dir.display()))?;
+    }
+    Ok(())
+}
+
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let tmp = path.with_extension("tmp-write");
     write_synced(&tmp, bytes)?;

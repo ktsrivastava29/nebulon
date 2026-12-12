@@ -13,6 +13,16 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Pane buttons for `/usage` and a Claude menu (`/usage`, `/context`, `/status`, `/compact`), also in the session's right-click menu.
 - Model picker (Opus, Sonnet, Haiku, Opus plan, Custom…) in every form instead of a free-text box.
 
+### Security
+- Each session now gets its own control token, and the server identifies callers by token. Previously a session could claim to be another session, or start a skip-permissions or shell peer by joining a cluster set to skip-permissions.
+- Sessions can no longer type into, restart, stop or start more powerful sessions, answer another session's permission prompts, or report status for other sessions.
+- The initial prompt is passed after `--` and option values as `--flag=value`, so a prompt such as `--dangerously-skip-permissions` stays text. Model and effort values are validated.
+- On Windows, typographic quotes (’ ‘) are escaped when `claude` runs through PowerShell (npm installs), closing a command-injection hole.
+- The data folder is private (0700) on Linux/macOS, and `control.json` is deleted on exit. The control server limits concurrent connections and request size.
+- Terminal links open in the system browser (http/https only) instead of an in-app window.
+- Template folders and history file names can't point outside their base folder.
+- CI and release workflows: actions pinned to commit SHAs, read-only token by default.
+
 ### Fixed
 - Menus and submenus stay inside the window: submenus open to the left near the right edge, long menus scroll, and arrow keys/Enter/Esc work in menus.
 - The button or row that opened a menu stays highlighted while it is open; clicking it again closes the menu.
