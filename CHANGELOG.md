@@ -4,6 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-13
+
 ### Added
 - Import Claude Code conversations at any time, not just from the start screen: a button in the sidebar header, `Ctrl+Shift+H`, and the command palette.
 - While Nebulon runs it notices Claude Code being used outside it (another terminal, an editor) and shows "N Claude outside · Import" in the status bar. Only file timestamps are checked, once every 45 seconds.
