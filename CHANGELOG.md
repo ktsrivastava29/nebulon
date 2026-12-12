@@ -4,6 +4,8 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-13
+
 ### Fixed
 - Deleting a session now always removes its saved terminal history, even if it never ran since Nebulon started. At startup, history and change lists left by deleted sessions (or a crash) are cleaned up; this only happens when the workspace file loaded normally, so a recovered workspace never loses history.
 
