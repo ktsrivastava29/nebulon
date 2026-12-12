@@ -14,6 +14,12 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - Model picker (Opus, Sonnet, Haiku, Opus plan, Custom…) in every form instead of a free-text box.
 
 ### Fixed
+- Menus and submenus stay inside the window: submenus open to the left near the right edge, long menus scroll, and arrow keys/Enter/Esc work in menus.
+- The button or row that opened a menu stays highlighted while it is open; clicking it again closes the menu.
+- The Usage button toggles: a second click closes Claude's usage panel. Usage and Claude commands put keyboard focus in the terminal.
+- The focused pane is clearly marked (accent border and header), and the sidebar follows it. Clicking a session in the sidebar while its group or cluster is on screen focuses that pane instead of leaving the view; double-click opens it alone.
+- Pane headers and the sidebar no longer rebuild on every status update, so hover and open states, rename fields and clicks are not lost.
+- The cluster/group title bar and the status bar adapt to narrow windows instead of overflowing.
 - Uneven spacing in the New session and Session settings dialogs; inputs and selects now share one height; permission cards sit in a 2×2 grid.
 - The model chip stays visible in narrow cluster panes; secondary pane buttons move to the ⋯ menu instead of being clipped.
 

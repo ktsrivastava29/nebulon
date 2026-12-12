@@ -103,28 +103,109 @@ export interface MenuItem {
 }
 
 let openMenu: HTMLElement | null = null;
-export function closeMenu() { openMenu?.remove(); openMenu = null; }
-document.addEventListener("mousedown", (e) => { if (openMenu && !openMenu.contains(e.target as Node)) closeMenu(); }, true);
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeMenu(); });
+let openAnchor: HTMLElement | null = null;
+export function closeMenu() {
+  openMenu?.remove();
+  openMenu = null;
+  openAnchor?.classList.remove("open");
+  openAnchor?.removeAttribute("aria-expanded");
+  openAnchor = null;
+}
+document.addEventListener("mousedown", (e) => {
+  if (!openMenu || openMenu.contains(e.target as Node)) return;
+  // A click on the button that opened the menu closes it (toggle) without reopening.
+  if (e.button === 0 && openAnchor?.contains(e.target as Node) && !openAnchor.matches(".srow, .crow, .grow, .pane-head")) {
+    e.stopPropagation(); e.preventDefault(); closeMenu(); suppressClick = true; setTimeout(() => (suppressClick = false), 500); return;
+  }
+  closeMenu();
+}, true);
+let suppressClick = false;
+document.addEventListener("click", (e) => { if (suppressClick) { suppressClick = false; e.stopPropagation(); e.preventDefault(); } }, true);
+window.addEventListener("blur", () => closeMenu());
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && openMenu) closeMenu(); });
+window.addEventListener("resize", () => closeMenu());
 
-export function contextMenu(x: number, y: number, items: MenuItem[]) {
+/** Keep an element fully inside the window. */
+function clamp(el: HTMLElement, x: number, y: number) {
+  const r = el.getBoundingClientRect();
+  el.style.left = `${Math.max(6, Math.min(x, innerWidth - r.width - 6))}px`;
+  el.style.top = `${Math.max(6, Math.min(y, innerHeight - r.height - 6))}px`;
+}
+
+/** Position a submenu beside its row: right if it fits, otherwise left; shifted up if needed. */
+function placeSub(row: HTMLElement, sub: HTMLElement) {
+  sub.classList.add("measuring");
+  const rr = row.getBoundingClientRect();
+  const sr = sub.getBoundingClientRect();
+  sub.classList.remove("measuring");
+  const fitsRight = rr.right + sr.width - 2 <= innerWidth - 6;
+  const left = fitsRight ? rr.right - 2 : Math.max(6, rr.left - sr.width + 2);
+  const top = Math.max(6, Math.min(rr.top - 5, innerHeight - sr.height - 6));
+  sub.style.left = `${left}px`;
+  sub.style.top = `${top}px`;
+}
+
+/**
+ * Open a context menu at (x, y). Pass `anchor` (the button that opened it) to
+ * highlight that button while the menu is open and let a second click close it.
+ */
+export function contextMenu(x: number, y: number, items: MenuItem[], anchor?: HTMLElement | null) {
   closeMenu();
   const build = (list: MenuItem[]): HTMLElement =>
-    h("div", { class: "menu" }, ...list.map((it) => {
+    h("div", { class: "menu", role: "menu" }, ...list.map((it) => {
       if (it.sep) return h("div", { class: "menu-sep" });
-      const row = h("div", { class: `menu-item${it.danger ? " danger" : ""}${it.disabled ? " disabled" : ""}${it.submenu ? " has-sub" : ""}` },
+      const row = h("div", { class: `menu-item${it.danger ? " danger" : ""}${it.disabled ? " disabled" : ""}${it.submenu ? " has-sub" : ""}${it.hint === "✓" ? " checked" : ""}`, role: "menuitem", tabindex: -1 },
         h("span", { class: "menu-ico" }, it.icon ? icon(it.icon, 14) : null), h("span", { class: "menu-label" }, it.label ?? ""), h("span", { class: "menu-hint" }, it.submenu ? "›" : it.hint ?? ""));
-      if (it.submenu) row.append(build(it.submenu));
-      else if (!it.disabled) row.addEventListener("click", () => { closeMenu(); it.onClick?.(); });
+      if (it.submenu) {
+        const sub = build(it.submenu);
+        row.append(sub);
+        row.addEventListener("mouseenter", () => placeSub(row, sub));
+        row.addEventListener("click", (e) => { if (e.target === row || !sub.contains(e.target as Node)) { placeSub(row, sub); row.classList.toggle("sub-open"); } });
+      } else if (!it.disabled) row.addEventListener("click", (e) => { e.stopPropagation(); closeMenu(); it.onClick?.(); });
       return row;
     }));
   const m = build(items);
   m.classList.add("root");
   document.body.append(m);
-  const r = m.getBoundingClientRect();
-  m.style.left = `${Math.min(x, innerWidth - r.width - 6)}px`;
-  m.style.top = `${Math.min(y, innerHeight - r.height - 6)}px`;
+  clamp(m, x, y);
   openMenu = m;
+  if (anchor) { openAnchor = anchor; anchor.classList.add("open"); anchor.setAttribute("aria-expanded", "true"); }
+  // Keyboard: arrows move, Enter/Space picks, Right/Left enter/leave submenus.
+  const rows = (menu: Element) => [...menu.querySelectorAll(":scope > .menu-item:not(.disabled)")] as HTMLElement[];
+  m.tabIndex = -1;
+  m.focus();
+  m.addEventListener("keydown", (e) => {
+    const cur = document.activeElement as HTMLElement | null;
+    const menu = cur?.closest(".menu") ?? m;
+    const list = rows(menu);
+    const i = cur ? list.indexOf(cur) : -1;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      list[(i + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length]?.focus();
+    } else if ((e.key === "Enter" || e.key === " ") && cur?.classList.contains("menu-item")) {
+      e.preventDefault();
+      if (cur.classList.contains("has-sub")) { const sub = cur.querySelector(":scope > .menu") as HTMLElement; placeSub(cur, sub); cur.classList.add("sub-open"); rows(sub)[0]?.focus(); }
+      else cur.click();
+    } else if (e.key === "ArrowRight" && cur?.classList.contains("has-sub")) {
+      e.preventDefault();
+      const sub = cur.querySelector(":scope > .menu") as HTMLElement; placeSub(cur, sub); cur.classList.add("sub-open"); rows(sub)[0]?.focus();
+    } else if (e.key === "ArrowLeft" && menu !== m) {
+      e.preventDefault();
+      const parent = menu.parentElement as HTMLElement; parent.classList.remove("sub-open"); parent.focus();
+    } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeMenu(); }
+  });
+}
+
+/** Open a menu under the element that was clicked, highlighting it while open. */
+export function menuFrom(e: MouseEvent, items: MenuItem[], align: "left" | "right" = "left", above = false) {
+  e.stopPropagation();
+  const el = e.currentTarget as HTMLElement;
+  const b = el.getBoundingClientRect();
+  contextMenu(b.left, b.bottom + 4, items, el);
+  const m = openMenu;
+  if (!m) return;
+  if (align === "right") clamp(m, b.right - m.offsetWidth, b.bottom + 4);
+  if (above) m.style.top = `${Math.max(6, b.top - m.offsetHeight - 6)}px`;
 }
 
 export function field(label: string, input: HTMLElement, hint?: string) {

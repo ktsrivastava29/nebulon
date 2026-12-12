@@ -4,6 +4,7 @@
 import { api, SessionSpec } from "./api";
 import { store } from "./state";
 import { h, toast, errMsg, MenuItem, confirmDialog } from "./ui";
+import { focusTerm } from "./terminals";
 
 export const MODEL_PRESETS: [string, string][] = [
   ["opus", "Opus"],
@@ -43,6 +44,25 @@ export async function claudeCommand(s: SessionSpec, cmd: string) {
   try {
     await api.sendText(s.id, cmd, true);
   } catch (e) { toast(errMsg(e), "error"); }
+  focusTerm(s.id);
+}
+
+/** True when Claude's usage/status panel is on screen (its prompt is hidden behind it). */
+async function usagePanelOpen(id: string): Promise<boolean> {
+  const lines = (await api.readScreen(id, 60).catch(() => "")).split("\n").filter((l) => l.trim());
+  const tail = lines.slice(-8).join("\n");
+  const promptVisible = /❯|for shortcuts/.test(tail);
+  return !promptVisible && /Current (session|week)|Usage credits|What's contributing|Settings\s+Status\s+Config/.test(lines.join("\n"));
+}
+
+/** Usage button: opens `/usage`, or closes the panel if it is already open. */
+export async function toggleUsage(s: SessionSpec) {
+  if (store.status(s.id).running && (await usagePanelOpen(s.id))) {
+    await api.write(s.id, "\x1b").catch((e) => toast(errMsg(e), "error"));
+    focusTerm(s.id);
+    return;
+  }
+  await claudeCommand(s, "/usage");
 }
 
 /**
@@ -85,7 +105,7 @@ export function modelMenu(s: SessionSpec): MenuItem[] {
 
 export function claudeMenu(s: SessionSpec): MenuItem[] {
   return [
-    { label: "Usage & limits", icon: "gauge", hint: "/usage", onClick: () => claudeCommand(s, "/usage") },
+    { label: "Usage & limits", icon: "gauge", hint: "/usage", onClick: () => toggleUsage(s) },
     { label: "Context window", icon: "layers", hint: "/context", onClick: () => claudeCommand(s, "/context") },
     { label: "Status", icon: "info", hint: "/status", onClick: () => claudeCommand(s, "/status") },
     { label: "Compact conversation", icon: "restart", hint: "/compact", onClick: () => claudeCommand(s, "/compact") },

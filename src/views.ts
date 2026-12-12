@@ -1,22 +1,27 @@
 // Main area: a single session, or every session of a cluster side by side.
 import { api, SessionSpec } from "./api";
 import { store } from "./state";
-import { h, contextMenu, toast, errMsg, shortPath } from "./ui";
+import { h, contextMenu, menuFrom, toast, errMsg, shortPath } from "./ui";
 import { icon } from "./icons";
 import { getTerm, scheduleFit, focusTerm } from "./terminals";
+
+/** Make a visible pane the focused one: highlight it, sync the sidebar, focus its terminal. */
+export function focusPane(id: string, opts: { flash?: boolean; terminal?: boolean } = {}) {
+  store.focused = id;
+  store.attention.delete(id);
+  document.querySelectorAll(".pane.focused").forEach((p) => p.classList.remove("focused"));
+  const pane = document.querySelector<HTMLElement>(`[data-pane="${id}"]`);
+  if (pane) {
+    pane.classList.add("focused");
+    if (opts.flash) { pane.classList.remove("flash"); void pane.offsetWidth; pane.classList.add("flash"); }
+  }
+  if (opts.terminal !== false) focusTerm(id);
+  queueMicrotask(() => store.emit());
+}
 import { sessionMenu, statusDot, inlineRename, renameSession, clusterMenu, groupMenu } from "./sidebar";
 import { forwardDialog, sessionSettingsDialog, newSessionDialog, templatesDialog } from "./dialogs";
 import { comboFor, pretty } from "./keys";
-import { modelMenu, claudeMenu, claudeCommand, defaultModelMenu, modelLabel } from "./models";
-
-/** Open a menu under (or, with `above`, over) the clicked element. */
-const menuAt = (e: MouseEvent, items: Parameters<typeof contextMenu>[2], above = false) => {
-  e.stopPropagation();
-  const b = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  contextMenu(Math.max(4, b.left), b.bottom + 4, items);
-  const m = document.querySelector<HTMLElement>(".menu.root");
-  if (above && m) m.style.top = `${Math.max(4, b.top - m.offsetHeight - 6)}px`;
-};
+import { modelMenu, claudeMenu, toggleUsage, defaultModelMenu, modelLabel } from "./models";
 
 const run = (p: Promise<unknown>) => p.catch((e) => toast(errMsg(e), "error", 7000));
 const panes = new Map<string, HTMLElement>();
@@ -27,7 +32,7 @@ function chips(s: SessionSpec) {
   const out: (HTMLElement | null)[] = [];
   if (s.role && a.showRoleChip) out.push(h("span", { class: "chip role" }, s.role));
   if (s.kind === "claude" && r) {
-    if (a.showModelChip) out.push(h("button", { class: "chip model", type: "button", "aria-label": "Switch model", onClick: (e: MouseEvent) => menuAt(e, modelMenu(s)) },
+    if (a.showModelChip) out.push(h("button", { class: "chip model", type: "button", "aria-label": "Switch model", onClick: (e: MouseEvent) => menuFrom(e, modelMenu(s)) },
       `${r.model ?? "default"}${r.effort ? ` · ${r.effort}` : ""}`, icon("chevron", 10)));
     if (r.mode === "dangerous") out.push(h("span", { class: "chip mode dangerous", title: `skip-permissions (${r.modeSource})` }, icon("warn", 11), "SKIP PERMISSIONS"));
     else if (a.showModeChip) out.push(h("span", { class: `chip mode ${r.mode}`, title: `permission mode (${r.modeSource})` }, r.mode));
@@ -54,16 +59,16 @@ function paneHead(s: SessionSpec, inCluster: boolean) {
     h("span", { class: "tools" },
       st.running ? btn("stop", "Stop", () => run(api.stop(s.id))) : btn("play", "Start", () => run(api.start(s.id)), "go"),
       btn("restart", s.kind === "claude" ? "Restart (resumes conversation)" : "Restart", () => run(api.restart(s.id, false))),
-      s.kind === "claude" ? btn("gauge", "Usage & limits (/usage)", () => claudeCommand(s, "/usage"), "opt") : null,
-      s.kind === "claude" ? btn("layers", "Claude commands", (e) => { const b = (e.currentTarget as HTMLElement).getBoundingClientRect(); contextMenu(b.right - 240, b.bottom + 4, claudeMenu(s)); }, "opt") : null,
+      s.kind === "claude" ? btn("gauge", "Usage & limits: click again to close", () => toggleUsage(s), "opt") : null,
+      s.kind === "claude" ? btn("layers", "Claude commands", (e) => menuFrom(e, claudeMenu(s), "right"), "opt") : null,
       btn("send", `Forward output (${pretty(comboFor("forward"))})`, () => forwardDialog(s.id), "opt"),
       btn("settings", "Session settings", () => sessionSettingsDialog(s.id), "opt"),
       inCluster ? btn("maximize", "Focus this session", () => store.setView({ kind: "session", id: s.id }))
         : s.clusterId ? btn("grid", "Back to cluster view", () => store.setView({ kind: "cluster", id: s.clusterId! }))
         : s.groupId ? btn("grid", "Back to group view", () => store.setView({ kind: "group", id: s.groupId! })) : null,
-      btn("more", "More", (e) => { const b = (e.currentTarget as HTMLElement).getBoundingClientRect(); contextMenu(b.right - 220, b.bottom + 4, sessionMenu(s)); })),
+      btn("more", "More", (e) => menuFrom(e, sessionMenu(s), "right"))),
   );
-  head.addEventListener("contextmenu", (e) => { e.preventDefault(); contextMenu(e.clientX, e.clientY, sessionMenu(s)); });
+  head.addEventListener("contextmenu", (e) => { e.preventDefault(); contextMenu(e.clientX, e.clientY, sessionMenu(s), head); });
   return head;
 }
 
@@ -87,12 +92,7 @@ function buildPane(s: SessionSpec, inCluster: boolean): HTMLElement {
   const pane = h("section", {
     class: `pane${danger ? " danger" : ""}${store.focused === s.id ? " focused" : ""}`,
     "data-pane": s.id,
-    onMousedown: () => {
-      store.focused = s.id;
-      store.attention.delete(s.id);
-      document.querySelectorAll(".pane.focused").forEach((p) => p.classList.remove("focused"));
-      pane.classList.add("focused");
-    },
+    onMousedown: () => { if (store.focused !== s.id || !pane.classList.contains("focused")) focusPane(s.id, { terminal: false }); },
   }, paneHead(s, inCluster), h("div", { class: "pane-body" }, t.el), stoppedBar(s));
   return pane;
 }
@@ -136,7 +136,7 @@ export function renderMain(root: HTMLElement) {
       h("div", { class: "seg" }, ...(["columns", "rows", "grid"] as const).map((l) =>
         h("button", { class: layout === l ? "sel" : "", title: `Layout: ${l}`, onClick: () => setLayout(l) }, l[0].toUpperCase() + l.slice(1)))),
       h("button", { class: "btn small", onClick: () => newSessionDialog(preset) }, icon("plus", 13), "Session"),
-      h("button", { class: "icon-btn", title: isGroup ? "Group actions" : "Cluster actions", onClick: (e: MouseEvent) => { const b = (e.currentTarget as HTMLElement).getBoundingClientRect(); contextMenu(b.right - 240, b.bottom + 4, c ? clusterMenu(c) : groupMenu(g!)); } }, icon("more", 15)));
+      h("button", { class: "icon-btn", title: isGroup ? "Group actions" : "Cluster actions", onClick: (e: MouseEvent) => menuFrom(e, c ? clusterMenu(c) : groupMenu(g!), "right") }, icon("more", 15)));
     if (!ids.length) {
       root.replaceChildren(bar, h("div", { class: "welcome" }, h("h2", {}, `This ${isGroup ? "group" : "cluster"} is empty`),
         h("button", { class: "btn primary", onClick: () => newSessionDialog(preset) }, icon("plus", 14), "Add a session")));
@@ -167,11 +167,19 @@ export function refreshPaneChrome() {
   for (const [id, pane] of panes) {
     const s = store.session(id);
     if (!s) continue;
+    // Replace chrome only when it actually changed, so hover/open states,
+    // open menus and in-flight clicks survive frequent status updates.
     const head = pane.querySelector(".pane-head");
-    if (head && !head.querySelector("input")) head.replaceWith(paneHead(s, inCluster));
-    pane.querySelector(".stopped-bar")?.remove();
+    if (head && !head.querySelector("input") && !head.querySelector(".open") && !head.classList.contains("open")) {
+      const fresh = paneHead(s, inCluster);
+      if (fresh.outerHTML !== head.outerHTML) head.replaceWith(fresh);
+    }
+    const old = pane.querySelector(".stopped-bar");
     const bar = stoppedBar(s);
-    if (bar) pane.append(bar);
+    if (!bar) old?.remove();
+    else if (!old) pane.append(bar);
+    else if (old.outerHTML !== bar.outerHTML) old.replaceWith(bar);
+    pane.classList.toggle("focused", store.focused === id);
     const r = store.snap.resolved[id];
     pane.classList.toggle("danger", s.kind === "claude" && r?.mode === "dangerous");
   }
@@ -195,10 +203,10 @@ export function renderStatusBar(root: HTMLElement) {
     item("waiting", `${waiting} need${waiting === 1 ? "s" : ""} you`, waiting > 0),
     item("errored", `${errored} error${errored === 1 ? "" : "s"}`, errored > 0),
     h("span", { class: "spacer" }),
-    h("button", { class: "sb-item sb-btn", title: "Default model for new and restarted sessions. Click to change.", onClick: (e: MouseEvent) => menuAt(e, defaultModelMenu(), true) },
+    h("button", { class: "sb-item sb-btn", title: "Default model for new and restarted sessions. Click to change.", onClick: (e: MouseEvent) => menuFrom(e, defaultModelMenu(), "left", true) },
       icon("bolt", 12), `Default: ${modelLabel(store.ws.settings.defaults.model)}`),
-    h("span", { class: "sb-item", title: "Token saver: role-based model routing" }, ts ? "Token saver on" : "Token saver off"),
-    h("span", { class: "sb-item" }, h("kbd", {}, pretty(comboFor("palette"))), "Commands"));
+    h("span", { class: "sb-item sb-ts", title: "Token saver: role-based model routing" }, ts ? "Token saver on" : "Token saver off"),
+    h("span", { class: "sb-item sb-hint" }, h("kbd", {}, pretty(comboFor("palette"))), "Commands"));
 }
 
 export function viewKey(): string {

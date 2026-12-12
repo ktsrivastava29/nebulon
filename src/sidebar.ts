@@ -10,9 +10,11 @@ import { openPalette } from "./palette";
 import { clearTerm, disposeTerm } from "./terminals";
 import { comboFor, pretty } from "./keys";
 import { modelMenu, claudeMenu } from "./models";
+import { focusPane } from "./views";
 
 const run = (p: Promise<unknown>) => p.catch((e) => toast(errMsg(e), "error", 7000));
 let filter = "";
+let lastSidebar = "";
 
 const STATUS_LABEL: Record<string, string> = {
   stopped: "Stopped", starting: "Starting", working: "Working", waiting: "Needs input", idle: "Ready", exited: "Exited", errored: "Error",
@@ -37,7 +39,9 @@ export function inlineRename(label: HTMLElement, current: string, commit: (v: st
   const finish = async (save: boolean) => {
     if (done) return;
     done = true;
-    if (save && input.value !== current && input.value.trim() !== "") await run(commit(input.value));
+    const value = input.value;
+    if (input.isConnected) input.replaceWith(label);
+    if (save && value !== current && value.trim() !== "") await run(commit(value));
     store.emit();
   };
   input.addEventListener("keydown", (e) => {
@@ -176,16 +180,19 @@ function sessionRow(s: SessionSpec): HTMLElement {
   const a = store.ws.settings.appearance;
   const r = store.snap.resolved[s.id];
   const v = store.ws.ui.view;
-  const active = (v?.kind === "session" && v.id === s.id) || (store.focused === s.id && v?.kind === "cluster" && v.id === s.clusterId);
+  const inView = v && v.kind !== "session" && store.visibleSessions().includes(s.id);
+  const active = (v?.kind === "session" && v.id === s.id) || (store.focused === s.id && !!inView);
   const conflicts = store.snap.conflicts[s.id];
   const name = h("span", { class: "name" }, s.name);
   const row = h("div", {
-    class: `srow${active ? " active" : ""}${store.attention.has(s.id) ? " attention" : ""}`,
+    class: `srow${active ? " active" : ""}${inView && !active ? " in-view" : ""}${store.attention.has(s.id) ? " attention" : ""}`,
     "data-sid": s.id,
     draggable: true,
     title: `${s.cwd}${r?.model ? `\nmodel: ${r.model} (${r.modelSource})` : ""}`,
-    onClick: () => store.setView({ kind: "session", id: s.id }),
-    onContextmenu: (e: MouseEvent) => { e.preventDefault(); contextMenu(e.clientX, e.clientY, sessionMenu(s)); },
+    // In a side-by-side view that already shows this session, just focus its pane.
+    onClick: () => (v && v.kind !== "session" && store.visibleSessions().includes(s.id) ? focusPane(s.id, { flash: true }) : store.setView({ kind: "session", id: s.id })),
+    onDblclick: () => store.setView({ kind: "session", id: s.id }),
+    onContextmenu: (e: MouseEvent) => { e.preventDefault(); contextMenu(e.clientX, e.clientY, sessionMenu(s), e.currentTarget as HTMLElement); },
     onDragstart: (e: DragEvent) => { dragging = { kind: "session", id: s.id }; e.dataTransfer!.effectAllowed = "move"; e.dataTransfer!.setData("text/plain", s.id); },
     onDragend: () => { dragging = null; },
   },
@@ -226,7 +233,7 @@ function clusterBlock(c: Cluster): HTMLElement | null {
     "data-cid": c.id,
     draggable: true,
     onClick: () => store.setView({ kind: "cluster", id: c.id }),
-    onContextmenu: (e: MouseEvent) => { e.preventDefault(); contextMenu(e.clientX, e.clientY, clusterMenu(c)); },
+    onContextmenu: (e: MouseEvent) => { e.preventDefault(); contextMenu(e.clientX, e.clientY, clusterMenu(c), e.currentTarget as HTMLElement); },
     onDragstart: (e: DragEvent) => { dragging = { kind: "cluster", id: c.id }; e.dataTransfer!.setData("text/plain", c.id); },
     onDragend: () => { dragging = null; },
   },
@@ -270,7 +277,7 @@ function groupBlock(g: Group): HTMLElement | null {
     draggable: true,
     title: all.length ? "Click to see every session in this group side by side" : "Drag sessions or clusters here",
     onClick: () => (all.length ? store.setView({ kind: "group", id: g.id }) : toggle()),
-    onContextmenu: (e: MouseEvent) => { e.preventDefault(); contextMenu(e.clientX, e.clientY, groupMenu(g)); },
+    onContextmenu: (e: MouseEvent) => { e.preventDefault(); contextMenu(e.clientX, e.clientY, groupMenu(g), e.currentTarget as HTMLElement); },
     onDragstart: (e: DragEvent) => { dragging = { kind: "group", id: g.id }; e.dataTransfer!.setData("text/plain", g.id); },
     onDragend: () => { dragging = null; },
   },
@@ -315,7 +322,7 @@ export function renderSidebar(root: HTMLElement) {
   filterInput.addEventListener("input", () => { filter = filterInput.value.trim().toLowerCase(); store.emit(); });
   filterInput.addEventListener("keydown", (e) => { if (e.key === "Escape") { filter = ""; filterInput.value = ""; store.emit(); } });
   const clusters = store.clustersIn(null).map(clusterBlock).filter(Boolean) as HTMLElement[];
-  root.replaceChildren(
+  const next = h("div", {},
     h("header", { class: "brand" },
       h("span", { class: "logo" }), h("span", { class: "title" }, "Nebulon"),
       h("span", { class: "spacer" }),
@@ -339,6 +346,11 @@ export function renderSidebar(root: HTMLElement) {
       !ws.sessions.length ? h("p", { class: "hint" }, "No sessions yet.") : null),
     h("footer", { class: "legend-wrap" }, legend()),
   );
+  // Skip the swap when nothing changed (keeps hover, open menus, rename inputs).
+  if (next.innerHTML === lastSidebar && root.childElementCount) return;
+  if (root.querySelector(".inline-rename:focus")) return;
+  lastSidebar = next.innerHTML;
+  root.replaceChildren(...next.childNodes);
   const tree = root.querySelector(".tree");
   if (tree) tree.scrollTop = scroll;
   if (hadFocus) { filterInput.focus(); filterInput.setSelectionRange(filterInput.value.length, filterInput.value.length); }

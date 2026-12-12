@@ -56,6 +56,7 @@ async function boot() {
       renderMain(main);
       const v = store.ws.ui.view;
       if (v?.kind === "session") setTimeout(() => focusTerm(v.id), 30);
+      else if (store.focused && store.visibleSessions().includes(store.focused)) { const f = store.focused; setTimeout(() => focusTerm(f), 30); }
     } else {
       refreshPaneChrome();
     }
