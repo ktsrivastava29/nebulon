@@ -31,7 +31,7 @@ portable-pty = "0.9"
 parking_lot = "0.12"
 uuid = { version = "1", features = ["v4"] }
 dirs = "6"
-which = "7"
+which = "8"
 anyhow = "1"
 vt100 = "0.15"
 strip-ansi-escapes = "0.2"
