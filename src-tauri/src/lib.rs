@@ -11,6 +11,7 @@
 //! - [`cli`]        `nebulon <subcommand>` client
 //! - [`platform`]   OS differences (PATH, shells, privileges)
 
+pub mod changes;
 pub mod claude;
 pub mod cli;
 mod commands;
@@ -46,6 +47,7 @@ impl EventSink for TauriSink {
         let _ = match ev {
             CoreEvent::Status { id, info } => self.0.emit("session-status", serde_json::json!({ "id": id, "info": info })),
             CoreEvent::WorkspaceChanged => self.0.emit("workspace-changed", ()),
+            CoreEvent::Files { id, path } => self.0.emit("session-files", serde_json::json!({ "id": id, "path": path })),
         };
     }
 }
@@ -85,6 +87,10 @@ pub fn run() {
             commands::delete_cluster,
             commands::move_cluster,
             commands::open_url,
+            commands::session_changes,
+            commands::file_diff,
+            commands::open_changed_file,
+            commands::clear_changes,
             commands::list_skills,
             commands::list_personal_skills,
             commands::read_skill,

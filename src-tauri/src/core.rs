@@ -67,6 +67,8 @@ impl Default for StatusInfo {
 pub enum CoreEvent {
     Status { id: String, info: StatusInfo },
     WorkspaceChanged,
+    /// A session changed files (or ran a command that may have).
+    Files { id: String, path: Option<String> },
 }
 
 pub trait EventSink: Send + Sync + 'static {
@@ -191,6 +193,8 @@ pub struct Core {
     /// ever sees its own session's token, so the control server can tell who
     /// is calling without trusting anything in the request.
     session_tokens: Mutex<HashMap<String, String>>,
+    /// Files each session edited this run (from PostToolUse hooks).
+    touched: Mutex<HashMap<String, Vec<crate::changes::Touch>>>,
     dirty: AtomicBool,
     shutting_down: AtomicBool,
     roots: conflict::RootCache,
@@ -218,6 +222,7 @@ impl Core {
             env,
             control: Mutex::new(None),
             session_tokens: Mutex::new(HashMap::new()),
+            touched: Mutex::new(HashMap::new()),
             dirty: AtomicBool::new(false),
             shutting_down: AtomicBool::new(false),
             roots: conflict::RootCache::default(),
@@ -650,6 +655,8 @@ impl Core {
         if let Some(rt) = self.rts.lock().remove(id) {
             rt.output.lock().log.clear();
         }
+        self.touched.lock().remove(id);
+        crate::changes::save(&self.data_dir, id, &[]);
         self.mutate(|ws| {
             ws.sessions.retain(|s| s.id != id);
             ws.normalize();
@@ -1088,7 +1095,28 @@ impl Core {
                 }
                 self.set_status(id, &rt, Status::Idle, Some("ready".into()), None);
             }
-            "UserPromptSubmit" | "PreToolUse" | "PostToolUse" => self.set_status(id, &rt, Status::Working, None, None),
+            "PostToolUse" => {
+                self.set_status(id, &rt, Status::Working, None, None);
+                let tool = payload.get("tool_name").and_then(|v| v.as_str()).unwrap_or("");
+                let path = payload.get("file_path").and_then(|v| v.as_str()).filter(|p| !p.is_empty());
+                if crate::changes::is_edit_tool(tool) {
+                    if let Some(p) = path {
+                        let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+                        let list = {
+                            let mut map = self.touched.lock();
+                            let list = map.entry(id.to_string()).or_insert_with(|| crate::changes::load(&self.data_dir, id));
+                            crate::changes::record(list, p, tool, at);
+                            list.clone()
+                        };
+                        crate::changes::save(&self.data_dir, id, &list);
+                        self.sink.emit(CoreEvent::Files { id: id.to_string(), path: Some(p.to_string()) });
+                    }
+                } else if tool == "Bash" || tool == "PowerShell" {
+                    // A shell command may have changed files; the UI re-reads git status.
+                    self.sink.emit(CoreEvent::Files { id: id.to_string(), path: None });
+                }
+            }
+            "UserPromptSubmit" | "PreToolUse" => self.set_status(id, &rt, Status::Working, None, None),
             "Notification" => {
                 let kind = payload.get("notification_type").and_then(|v| v.as_str()).unwrap_or("");
                 let msg = payload.get("message").and_then(|v| v.as_str()).map(String::from);
@@ -1101,6 +1129,54 @@ impl Core {
             "Stop" => self.set_status(id, &rt, Status::Idle, Some("finished — ready for input".into()), None),
             _ => {}
         }
+    }
+
+    /// Files a session changed, plus other uncommitted changes in its folder.
+    pub fn session_changes(&self, id: &str) -> Result<crate::changes::SessionChanges> {
+        let cwd = self.ws.lock().session(id).map(|s| s.cwd.clone()).ok_or_else(|| anyhow!("no such session"))?;
+        let touched = self.touched_of(id);
+        Ok(crate::changes::snapshot(&cwd, &touched))
+    }
+
+    fn change_access(&self, id: &str, path: &str) -> Result<()> {
+        let cwd = self.ws.lock().session(id).map(|s| s.cwd.clone()).ok_or_else(|| anyhow!("no such session"))?;
+        let touched = self.touched_of(id);
+        if !crate::changes::allowed(path, &cwd, &touched) {
+            bail!("that file is outside this session's folder");
+        }
+        Ok(())
+    }
+
+    pub fn file_diff(&self, id: &str, path: &str) -> Result<crate::changes::FileDiff> {
+        self.change_access(id, path)?;
+        let cwd = self.ws.lock().session(id).map(|s| s.cwd.clone()).unwrap_or_default();
+        Ok(crate::changes::diff(path, &cwd))
+    }
+
+    /// Open a changed file with its default app, or show it in the file manager.
+    /// Executables are only ever revealed, never run. Returns true if revealed.
+    pub fn open_changed_file(&self, id: &str, path: &str, reveal: bool) -> Result<bool> {
+        self.change_access(id, path)?;
+        let p = Path::new(path);
+        let reveal = reveal || crate::changes::is_executable(path) || !p.is_file();
+        if reveal {
+            let target = if p.exists() { p.to_path_buf() } else { p.parent().map(Path::to_path_buf).unwrap_or_default() };
+            platform::reveal(&target)?;
+        } else {
+            platform::open_file(p)?;
+        }
+        Ok(reveal)
+    }
+
+    /// Files a session edited (kept on disk, so they survive restarts).
+    fn touched_of(&self, id: &str) -> Vec<crate::changes::Touch> {
+        self.touched.lock().entry(id.to_string()).or_insert_with(|| crate::changes::load(&self.data_dir, id)).clone()
+    }
+
+    pub fn clear_changes(&self, id: &str) {
+        self.touched.lock().insert(id.to_string(), vec![]);
+        crate::changes::save(&self.data_dir, id, &[]);
+        self.sink.emit(CoreEvent::Files { id: id.to_string(), path: None });
     }
 
     /// Resolve a session by id or (case-insensitive) name. Names in the

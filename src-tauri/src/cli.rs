@@ -103,12 +103,32 @@ impl Conn {
 
 fn hook(event: &str) {
     let Ok(session) = std::env::var("NEBULON_SESSION_ID") else { return };
+    // Tool events can carry whole files (Write content), so read generously
+    // but forward only what Nebulon needs.
     let mut input = String::new();
-    let _ = std::io::stdin().take(1 << 20).read_to_string(&mut input);
-    let payload: Value = serde_json::from_str(&input).unwrap_or(Value::Null);
+    let _ = std::io::stdin().take(64 << 20).read_to_string(&mut input);
+    let payload = slim_payload(serde_json::from_str(&input).unwrap_or(Value::Null));
     if let Ok(c) = conn() {
         let _ = c.call(json!({ "cmd": "hook", "session": session, "event": event, "payload": payload }), Duration::from_secs(2));
     }
+}
+
+/// Keep hook payloads small: drop tool input/output, keep the edited file path.
+fn slim_payload(mut v: Value) -> Value {
+    let Some(obj) = v.as_object_mut() else { return v };
+    if let Some(input) = obj.remove("tool_input") {
+        let raw = input.get("file_path").or_else(|| input.get("notebook_path")).and_then(|p| p.as_str()).unwrap_or("");
+        if !raw.is_empty() {
+            let p = std::path::Path::new(raw);
+            let full = match obj.get("cwd").and_then(|c| c.as_str()) {
+                Some(cwd) if p.is_relative() => std::path::Path::new(cwd).join(p),
+                _ => p.to_path_buf(),
+            };
+            obj.insert("file_path".into(), json!(full.to_string_lossy()));
+        }
+    }
+    obj.remove("tool_response");
+    v
 }
 
 struct Args {
@@ -273,5 +293,24 @@ fn wait(c: &Conn, target: &str, until: &str, timeout: Duration) -> Result<()> {
             bail!("timed out after {}s (status: {st})", timeout.as_secs());
         }
         std::thread::sleep(Duration::from_millis(700));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slim_keeps_path_drops_content() {
+        let big = "x".repeat(5_000_000);
+        let v = json!({"tool_name":"Write","cwd":"/w","tool_input":{"file_path":"src/a.rs","content":big},"tool_response":{"ok":true}});
+        let s = slim_payload(v);
+        assert_eq!(s["tool_name"], "Write");
+        assert_eq!(std::path::Path::new(s["file_path"].as_str().unwrap()), std::path::Path::new("/w").join("src/a.rs"));
+        assert!(s.get("tool_input").is_none() && s.get("tool_response").is_none());
+        assert!(s.to_string().len() < 200);
+        let n = slim_payload(json!({"tool_name":"NotebookEdit","tool_input":{"notebook_path":"/n/x.ipynb"}}));
+        assert_eq!(n["file_path"], "/n/x.ipynb");
+        assert_eq!(slim_payload(json!({"session_id":"abc"}))["session_id"], "abc");
     }
 }

@@ -45,7 +45,10 @@ export interface SessionSpec {
 }
 
 export type ViewRef = { kind: "session"; id: string } | { kind: "cluster"; id: string } | { kind: "group"; id: string };
-export interface UiState { view: ViewRef | null; sidebarWidth: number; sidebarHidden: boolean }
+export interface UiState { view: ViewRef | null; sidebarWidth: number; sidebarHidden: boolean; changesOpen?: boolean; changesWidth?: number }
+export interface ChangedFile { path: string; rel: string; status: string; added: number | null; removed: number | null; at: number | null; edits: number; tool: string | null }
+export interface SessionChanges { cwd: string; repoRoot: string | null; files: ChangedFile[]; folder: ChangedFile[]; folderTruncated: boolean }
+export interface FileDiff { kind: "diff" | "new" | "text" | "binary" | "missing" | "unchanged"; text: string; truncated: boolean }
 export interface Route { model: string | null; effort: string | null }
 
 export interface SkillInfo { name: string; description: string; path: string; extraFiles: number; shared: boolean }
@@ -160,6 +163,11 @@ export const api = {
     return invoke<void>("attach", { id, onData: ch });
   },
   openUrl: (url: string) => invoke<void>("open_url", { url }),
+  sessionChanges: (id: string) => invoke<SessionChanges>("session_changes", { id }),
+  fileDiff: (id: string, path: string) => invoke<FileDiff>("file_diff", { id, path }),
+  openChangedFile: (id: string, path: string, reveal: boolean) => invoke<boolean>("open_changed_file", { id, path, reveal }),
+  clearChanges: (id: string) => invoke<void>("clear_changes", { id }),
+  onFiles: (cb: (id: string, path: string | null) => void) => listen<{ id: string; path: string | null }>("session-files", (e) => cb(e.payload.id, e.payload.path)),
   listSkills: () => invoke<SkillInfo[]>("list_skills"),
   listPersonalSkills: () => invoke<SkillInfo[]>("list_personal_skills"),
   readSkill: (name: string) => invoke<SkillDoc>("read_skill", { name }),

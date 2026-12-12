@@ -131,11 +131,13 @@ pub struct UiState {
     pub view: Option<ViewRef>,
     pub sidebar_width: u32,
     pub sidebar_hidden: bool,
+    pub changes_open: bool,
+    pub changes_width: u32,
 }
 
 impl Default for UiState {
     fn default() -> Self {
-        Self { view: None, sidebar_width: 290, sidebar_hidden: false }
+        Self { view: None, sidebar_width: 290, sidebar_hidden: false, changes_open: false, changes_width: 340 }
     }
 }
 

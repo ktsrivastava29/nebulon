@@ -74,7 +74,7 @@ fn shell_session_output_persists_across_restart() {
         }
         wait_until("marker output", 20, || text(&out).contains("NEBULON_MARK_1"));
         wait_until("exit", 20, || matches!(core.status(&id).status, Status::Exited | Status::Errored));
-        core.set_ui(UiState { view: Some(ViewRef::Cluster { id: c.id.clone() }), sidebar_width: 333, sidebar_hidden: false });
+        core.set_ui(UiState { view: Some(ViewRef::Cluster { id: c.id.clone() }), sidebar_width: 333, sidebar_hidden: false, ..Default::default() });
         core.shutdown();
     }
     // "Reboot": brand new core over the same data dir.

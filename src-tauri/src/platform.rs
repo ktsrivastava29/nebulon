@@ -245,6 +245,59 @@ pub fn open_folder(dir: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Open a file with its default app (caller must refuse executables).
+pub fn open_file(path: &Path) -> anyhow::Result<()> {
+    #[cfg(windows)]
+    let mut cmd = {
+        use std::os::windows::process::CommandExt;
+        let mut c = Command::new("rundll32.exe");
+        c.arg("shell32.dll,ShellExec_RunDLL").arg(path).creation_flags(0x0800_0000);
+        c
+    };
+    #[cfg(target_os = "macos")]
+    let mut cmd = {
+        let mut c = Command::new("open");
+        c.arg(path);
+        c
+    };
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut cmd = {
+        let mut c = Command::new("xdg-open");
+        c.arg(path);
+        c
+    };
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn()?;
+    Ok(())
+}
+
+/// Show a file (selected) or folder in the system file manager.
+pub fn reveal(path: &Path) -> anyhow::Result<()> {
+    #[cfg(windows)]
+    {
+        let mut c = Command::new("explorer.exe");
+        if path.is_file() {
+            // explorer parses its own command line: /select,"path"
+            use std::os::windows::process::CommandExt;
+            c.raw_arg(format!("/select,\"{}\"", path.display()));
+        } else {
+            c.arg(path);
+        }
+        c.spawn()?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let mut c = Command::new("open");
+        if path.is_file() { c.arg("-R"); }
+        c.arg(path).spawn()?;
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        let dir = if path.is_file() { path.parent().unwrap_or(path) } else { path };
+        Command::new("xdg-open").arg(dir).spawn()?;
+    }
+    Ok(())
+}
+
 /// Run git and return trimmed stdout on success.
 pub fn git(cwd: &Path, args: &[&str]) -> Option<String> {
     let mut cmd = Command::new("git");

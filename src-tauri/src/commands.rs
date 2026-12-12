@@ -113,6 +113,31 @@ pub async fn restart_session(core: C<'_>, id: String, fresh: bool) -> Res<()> {
     core.inner().restart_session(&id, fresh).map_err(e)
 }
 
+// ---------------------------------------------------------------- file changes
+
+#[tauri::command]
+pub async fn session_changes(core: C<'_>, id: String) -> Res<crate::changes::SessionChanges> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.session_changes(&id)).await.map_err(|x| x.to_string())?.map_err(e)
+}
+
+#[tauri::command]
+pub async fn file_diff(core: C<'_>, id: String, path: String) -> Res<crate::changes::FileDiff> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || core.file_diff(&id, &path)).await.map_err(|x| x.to_string())?.map_err(e)
+}
+
+#[tauri::command]
+pub async fn open_changed_file(core: C<'_>, id: String, path: String, reveal: bool) -> Res<bool> {
+    core.open_changed_file(&id, &path, reveal).map_err(e)
+}
+
+#[tauri::command]
+pub async fn clear_changes(core: C<'_>, id: String) -> Res<()> {
+    core.clear_changes(&id);
+    Ok(())
+}
+
 // ---------------------------------------------------------------- shared skills
 
 #[tauri::command]

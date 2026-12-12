@@ -11,6 +11,7 @@ import { configureTerminals } from "./terminals";
 import { applyAppearance, DEFAULT_APPEARANCE } from "./themes";
 import { actionFor, setOverrides } from "./keys";
 import { openPalette, registerActions, runAction } from "./palette";
+import { initChanges, render as renderChanges, toggleChanges } from "./changes";
 
 // Never open in-app popup windows; links go through api.openUrl instead.
 window.open = () => null;
@@ -28,7 +29,9 @@ async function boot() {
   const resizer = h("div", { id: "resizer", title: "Drag to resize · double-click to hide" });
   const main = h("main", { id: "main" });
   const statusbar = h("footer", { id: "statusbar" });
-  const shell = h("div", { id: "shell" }, sidebar, resizer, main);
+  const changesResizer = h("div", { id: "changes-resizer", title: "Drag to resize" });
+  const changes = h("aside", { id: "changes" });
+  const shell = h("div", { id: "shell" }, sidebar, resizer, main, changesResizer, changes);
   app.replaceChildren(shell, statusbar);
 
   const appearance = () => ({ ...DEFAULT_APPEARANCE, ...(store.ws.settings.appearance ?? {}) });
@@ -45,6 +48,8 @@ async function boot() {
     const ui = store.ws.ui;
     sidebar.style.width = `${ui.sidebarWidth}px`;
     app.classList.toggle("sidebar-hidden", ui.sidebarHidden);
+    app.classList.toggle("changes-open", !!ui.changesOpen);
+    changes.style.width = `${ui.changesWidth ?? 340}px`;
   };
 
   let lastKey = "";
@@ -65,10 +70,29 @@ async function boot() {
     }
     statusbar.classList.toggle("hidden", !appearance().showStatusBar);
     if (appearance().showStatusBar) renderStatusBar(statusbar);
+    renderChanges();
     const n = store.attention.size;
     document.title = n ? `Nebulon (${n})` : "Nebulon";
   };
   store.on(render);
+  initChanges(changes, () => refreshPaneChrome());
+
+  // Changes panel resize (it sits on the right edge).
+  changesResizer.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    const startX = e.clientX, startW = store.ws.ui.changesWidth ?? 340;
+    const move = (ev: MouseEvent) => {
+      store.ws.ui.changesWidth = Math.max(240, Math.min(720, startW - (ev.clientX - startX)));
+      applySidebar();
+    };
+    const up = () => {
+      document.removeEventListener("mousemove", move);
+      document.removeEventListener("mouseup", up);
+      store.saveUi();
+    };
+    document.addEventListener("mousemove", move);
+    document.addEventListener("mouseup", up);
+  });
 
   // Attention: a session that needs input or just finished while not on screen.
   store.onStatus((id, prev, info) => {
@@ -129,6 +153,7 @@ async function boot() {
     templates: templatesDialog,
     settings: () => settingsDialog(),
     toggleSidebar,
+    toggleChanges: () => toggleChanges(),
     nextSession: () => cycle(1),
     prevSession: () => cycle(-1),
     toggleClusterView: () => {

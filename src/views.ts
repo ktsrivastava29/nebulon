@@ -1,5 +1,6 @@
 // Main area: a single session, or every session of a cluster side by side.
 import { api, SessionSpec } from "./api";
+import { changeCount, toggleChanges } from "./changes";
 import { store } from "./state";
 import { h, contextMenu, menuFrom, toast, errMsg, shortPath } from "./ui";
 import { icon } from "./icons";
@@ -55,6 +56,8 @@ function paneHead(s: SessionSpec, inCluster: boolean) {
     conflicts?.length ? h("span", { class: "chip conflict", title: "Another Claude session works in an overlapping folder. Consider isolating one in a git worktree." }, icon("overlap", 11), `overlaps ${conflicts.map((c) => store.session(c)?.name).join(", ")}`) : null,
     st.detail && (st.status === "waiting" || st.status === "errored") ? h("span", { class: `detail ${st.status}` }, st.detail) : null,
     h("span", { class: "spacer" }),
+    changeCount(s.id) ? h("button", { class: "chip files", title: "Files this session changed. Click to see them live.",
+      onClick: (e: MouseEvent) => { e.stopPropagation(); toggleChanges(true, s.id); } }, icon("files", 11), String(changeCount(s.id))) : null,
     a.showCwd ? h("span", { class: "cwd", title: s.cwd }, s.worktree ? h("span", {}, icon("branch", 11), ` ${s.worktree.branch}`) : shortPath(s.cwd)) : null,
     h("span", { class: "tools" },
       st.running ? btn("stop", "Stop", () => run(api.stop(s.id))) : btn("play", "Start", () => run(api.start(s.id)), "go"),
@@ -205,6 +208,8 @@ export function renderStatusBar(root: HTMLElement) {
     h("span", { class: "spacer" }),
     h("button", { class: "sb-item sb-btn", title: "Default model for new and restarted sessions. Click to change.", onClick: (e: MouseEvent) => menuFrom(e, defaultModelMenu(), "left", true) },
       icon("bolt", 12), `Default: ${modelLabel(store.ws.settings.defaults.model)}`),
+    h("button", { class: `sb-item sb-btn${store.ws.ui.changesOpen ? " on" : ""}`, title: `Show which files sessions are changing (${pretty(comboFor("toggleChanges"))})`, onClick: () => toggleChanges() },
+      icon("files", 12), "Changes"),
     h("span", { class: "sb-item sb-ts", title: "Token saver: role-based model routing" }, ts ? "Token saver on" : "Token saver off"),
     h("span", { class: "sb-item sb-hint" }, h("kbd", {}, pretty(comboFor("palette"))), "Commands"));
 }

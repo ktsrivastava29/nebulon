@@ -4,6 +4,11 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+### Added
+- **Live file changes** (`Ctrl+Shift+E`, or *Changes* in the status bar): a side panel listing the files each visible session changes, the moment Claude edits them, with status (new / modified / deleted) and +/- line counts from git. Other uncommitted changes in the folder (for example from shell commands) are listed separately. Click a file for a read-only, colored diff that updates live; open it in your default app or show it in its folder. Pane headers show a file count. The list survives restarts.
+- Executables (`.exe`, `.bat`, `.ps1`, `.sh`, …) are never opened from the panel, only shown in their folder. Only files inside a session's folder, its repository, or files it edited can be viewed.
+- Git is run read-only for this (no index lock, no fsmonitor, no external diff tools), so it never interferes with Claude's own git use.
+
 ## [0.1.2] - 2026-12-12
 
 ### Added
