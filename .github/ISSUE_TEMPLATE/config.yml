@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions & ideas
+    url: https://github.com/ktsrivastava29/nebulon/discussions
+    about: Ask questions and share workflows in Discussions.
+  - name: Security vulnerability
+    url: https://github.com/ktsrivastava29/nebulon/security/advisories/new
+    about: Please report security issues privately.

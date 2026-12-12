@@ -1,0 +1,190 @@
+// Main area: a single session, or every session of a cluster side by side.
+import { api, SessionSpec } from "./api";
+import { store } from "./state";
+import { h, contextMenu, toast, errMsg, shortPath } from "./ui";
+import { icon } from "./icons";
+import { getTerm, scheduleFit, focusTerm } from "./terminals";
+import { sessionMenu, statusDot, inlineRename, renameSession, clusterMenu } from "./sidebar";
+import { forwardDialog, sessionSettingsDialog, newSessionDialog, templatesDialog } from "./dialogs";
+import { comboFor, pretty } from "./keys";
+
+const run = (p: Promise<unknown>) => p.catch((e) => toast(errMsg(e), "error", 7000));
+const panes = new Map<string, HTMLElement>();
+
+function chips(s: SessionSpec) {
+  const a = store.ws.settings.appearance;
+  const r = store.snap.resolved[s.id];
+  const out: (HTMLElement | null)[] = [];
+  if (s.role && a.showRoleChip) out.push(h("span", { class: "chip role" }, s.role));
+  if (s.kind === "claude" && r) {
+    if (a.showModelChip) out.push(h("span", { class: "chip model", title: `model from ${r.modelSource}${r.effort ? `, effort from ${r.effortSource}` : ""}` }, `${r.model ?? "default"}${r.effort ? ` · ${r.effort}` : ""}`));
+    if (r.mode === "dangerous") out.push(h("span", { class: "chip mode dangerous", title: `skip-permissions (${r.modeSource})` }, icon("warn", 11), "SKIP PERMISSIONS"));
+    else if (a.showModeChip) out.push(h("span", { class: `chip mode ${r.mode}`, title: `permission mode (${r.modeSource})` }, r.mode));
+  }
+  return out;
+}
+
+function paneHead(s: SessionSpec, inCluster: boolean) {
+  const a = store.ws.settings.appearance;
+  const st = store.status(s.id);
+  const conflicts = store.snap.conflicts[s.id];
+  const name = h("span", { class: "name", title: "Double-click to rename" }, s.name);
+  name.addEventListener("dblclick", () => inlineRename(name, s.name, (v) => renameSession(s, v)));
+  const btn = (ic: string, title: string, fn: (e: MouseEvent) => unknown, cls = "") =>
+    h("button", { class: `icon-btn ${cls}`, title, onClick: (e: MouseEvent) => { e.stopPropagation(); fn(e); } }, icon(ic, 14));
+  const head = h("div", { class: "pane-head" },
+    statusDot(s.id),
+    name,
+    ...chips(s),
+    conflicts?.length ? h("span", { class: "chip conflict", title: "Another Claude session works in an overlapping folder. Consider isolating one in a git worktree." }, icon("overlap", 11), `overlaps ${conflicts.map((c) => store.session(c)?.name).join(", ")}`) : null,
+    st.detail && (st.status === "waiting" || st.status === "errored") ? h("span", { class: `detail ${st.status}` }, st.detail) : null,
+    h("span", { class: "spacer" }),
+    a.showCwd ? h("span", { class: "cwd", title: s.cwd }, s.worktree ? h("span", {}, icon("branch", 11), ` ${s.worktree.branch}`) : shortPath(s.cwd)) : null,
+    h("span", { class: "tools" },
+      st.running ? btn("stop", "Stop", () => run(api.stop(s.id))) : btn("play", "Start", () => run(api.start(s.id)), "go"),
+      btn("restart", s.kind === "claude" ? "Restart (resumes conversation)" : "Restart", () => run(api.restart(s.id, false))),
+      btn("send", `Forward output (${pretty(comboFor("forward"))})`, () => forwardDialog(s.id)),
+      btn("settings", "Session settings", () => sessionSettingsDialog(s.id)),
+      inCluster ? btn("maximize", "Focus this session", () => store.setView({ kind: "session", id: s.id }))
+        : s.clusterId ? btn("grid", "Back to cluster view", () => store.setView({ kind: "cluster", id: s.clusterId! })) : null,
+      btn("more", "More", (e) => { const b = (e.currentTarget as HTMLElement).getBoundingClientRect(); contextMenu(b.right - 220, b.bottom + 4, sessionMenu(s)); })),
+  );
+  head.addEventListener("contextmenu", (e) => { e.preventDefault(); contextMenu(e.clientX, e.clientY, sessionMenu(s)); });
+  return head;
+}
+
+function stoppedBar(s: SessionSpec) {
+  const st = store.status(s.id);
+  if (st.running) return null;
+  const msg = st.status === "errored" ? (st.detail ?? "Error") : st.status === "exited" ? "Process exited" : "Not running";
+  const resumable = s.kind === "claude" && !!s.claudeSessionId;
+  return h("div", { class: `stopped-bar ${st.status}` },
+    icon(st.status === "errored" ? "warn" : "info", 14),
+    h("span", { class: "msg" }, msg),
+    h("span", { class: "spacer" }),
+    resumable ? h("button", { class: "btn small", onClick: () => run(api.restart(s.id, true)) }, "Fresh conversation") : null,
+    h("button", { class: "btn small primary", onClick: () => run(api.start(s.id)) }, icon("play", 12), resumable ? "Resume" : "Start"));
+}
+
+function buildPane(s: SessionSpec, inCluster: boolean): HTMLElement {
+  const r = store.snap.resolved[s.id];
+  const t = getTerm(s.id);
+  const danger = s.kind === "claude" && r?.mode === "dangerous";
+  const pane = h("section", {
+    class: `pane${danger ? " danger" : ""}${store.focused === s.id ? " focused" : ""}`,
+    "data-pane": s.id,
+    onMousedown: () => {
+      store.focused = s.id;
+      store.attention.delete(s.id);
+      document.querySelectorAll(".pane.focused").forEach((p) => p.classList.remove("focused"));
+      pane.classList.add("focused");
+    },
+  }, paneHead(s, inCluster), h("div", { class: "pane-body" }, t.el), stoppedBar(s));
+  return pane;
+}
+
+function welcome() {
+  const p = store.snap.platform;
+  const k = (id: Parameters<typeof comboFor>[0], label: string) => h("div", { class: "kbd-row" }, h("span", {}, label), h("kbd", {}, pretty(comboFor(id))));
+  return h("div", { class: "welcome" },
+    h("div", { class: "orb" }),
+    h("h1", {}, "Nebulon"),
+    h("p", { class: "muted lead" }, "Parallel Claude Code sessions — clustered, persistent and coordinated."),
+    !p.claudePath ? h("p", { class: "warn-box" }, icon("warn", 14), " Claude Code CLI not found on PATH. Install it, or set its full path in Settings.") : null,
+    h("div", { class: "row center" },
+      h("button", { class: "btn primary lg", onClick: () => newSessionDialog() }, icon("plus", 15), "New session"),
+      h("button", { class: "btn lg", onClick: () => templatesDialog() }, icon("templates", 15), "Start from a template")),
+    h("div", { class: "shortcuts" },
+      k("palette", "Command palette"), k("newSession", "New session"), k("nextSession", "Next session"), k("settings", "Settings")),
+    h("p", { class: "muted small tip" }, "Double-click any name to rename it · right-click for actions · drag sessions between clusters"));
+}
+
+export function renderMain(root: HTMLElement) {
+  const v = store.ws.ui.view;
+  const ids = store.visibleSessions();
+  panes.clear();
+  if (!v || (v.kind === "session" && !ids.length) || (v.kind === "cluster" && !store.cluster(v.id))) {
+    root.replaceChildren(welcome());
+    return;
+  }
+  if (v.kind === "cluster") {
+    const c = store.cluster(v.id)!;
+    const bar = h("div", { class: "cluster-bar" },
+      icon("cluster", 15),
+      h("b", {}, c.name),
+      h("span", { class: "muted small" }, `${ids.length} session${ids.length === 1 ? "" : "s"}`),
+      h("span", { class: "spacer" }),
+      h("div", { class: "seg" }, ...(["columns", "rows", "grid"] as const).map((l) =>
+        h("button", { class: c.layout === l ? "sel" : "", title: `Layout: ${l}`, onClick: () => run(api.updateCluster({ ...c, layout: l }).then(() => store.refresh())) }, l[0].toUpperCase() + l.slice(1)))),
+      h("button", { class: "btn small", onClick: () => newSessionDialog({ clusterId: c.id }) }, icon("plus", 13), "Session"),
+      h("button", { class: "icon-btn", title: "Cluster actions", onClick: (e: MouseEvent) => { const b = (e.currentTarget as HTMLElement).getBoundingClientRect(); contextMenu(b.right - 240, b.bottom + 4, clusterMenu(c)); } }, icon("more", 15)));
+    if (!ids.length) {
+      root.replaceChildren(bar, h("div", { class: "welcome" }, h("h2", {}, "This cluster is empty"),
+        h("button", { class: "btn primary", onClick: () => newSessionDialog({ clusterId: c.id }) }, icon("plus", 14), "Add a session")));
+      return;
+    }
+    const n = ids.length;
+    const cols = c.layout === "columns" ? n : c.layout === "rows" ? 1 : Math.ceil(Math.sqrt(n));
+    const rows = Math.ceil(n / cols);
+    const grid = h("div", { class: "grid", style: `grid-template-columns: repeat(${cols}, minmax(0, 1fr)); grid-template-rows: repeat(${rows}, minmax(0, 1fr));` });
+    for (const id of ids) {
+      const pane = buildPane(store.session(id)!, true);
+      panes.set(id, pane);
+      grid.append(pane);
+    }
+    root.replaceChildren(bar, grid);
+  } else {
+    const s = store.session(ids[0])!;
+    const pane = buildPane(s, false);
+    panes.set(s.id, pane);
+    root.replaceChildren(h("div", { class: "single" }, pane));
+  }
+  requestAnimationFrame(() => ids.forEach(scheduleFit));
+}
+
+/** Update headers/status bars in place without touching terminals. */
+export function refreshPaneChrome() {
+  const inCluster = store.ws.ui.view?.kind === "cluster";
+  for (const [id, pane] of panes) {
+    const s = store.session(id);
+    if (!s) continue;
+    const head = pane.querySelector(".pane-head");
+    if (head && !head.querySelector("input")) head.replaceWith(paneHead(s, inCluster));
+    pane.querySelector(".stopped-bar")?.remove();
+    const bar = stoppedBar(s);
+    if (bar) pane.append(bar);
+    const r = store.snap.resolved[id];
+    pane.classList.toggle("danger", s.kind === "claude" && r?.mode === "dangerous");
+  }
+}
+
+export function renderStatusBar(root: HTMLElement) {
+  const ss = store.ws.sessions;
+  let running = 0, working = 0, waiting = 0, errored = 0;
+  for (const s of ss) {
+    const st = store.status(s.id);
+    if (st.running) running++;
+    if (st.status === "working" || st.status === "starting") working++;
+    if (st.status === "waiting") waiting++;
+    if (st.status === "errored") errored++;
+  }
+  const item = (cls: string, text: string, show = true) => (show ? h("span", { class: `sb-item ${cls}` }, h("span", { class: `dot ${cls}` }), text) : "");
+  const ts = store.ws.settings.tokenSaver.enabled;
+  root.replaceChildren(
+    h("span", { class: "sb-item" }, `${running}/${ss.length} running`),
+    item("working", `${working} working`, working > 0),
+    item("waiting", `${waiting} need${waiting === 1 ? "s" : ""} you`, waiting > 0),
+    item("errored", `${errored} error${errored === 1 ? "" : "s"}`, errored > 0),
+    h("span", { class: "spacer" }),
+    h("span", { class: "sb-item", title: "Token saver: role-based model routing" }, icon("bolt", 12), ts ? "Token saver on" : "Token saver off"),
+    h("span", { class: "sb-item" }, h("kbd", {}, pretty(comboFor("palette"))), "Commands"));
+}
+
+export function viewKey(): string {
+  const v = store.ws.ui.view;
+  const ids = store.visibleSessions();
+  const c = v?.kind === "cluster" ? store.cluster(v.id) : null;
+  return JSON.stringify([v, ids, c?.layout]);
+}
+
+export { focusTerm };

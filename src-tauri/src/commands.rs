@@ -1,0 +1,164 @@
+//! Tauri IPC commands: thin wrappers around [`Core`]. All are `async` so they
+//! run on Tauri's thread pool instead of blocking the UI thread.
+
+use crate::core::{Core, NewSession, Snapshot};
+use crate::model::*;
+use std::sync::Arc;
+use tauri::ipc::{Channel, InvokeResponseBody};
+use tauri::State;
+
+type Res<T> = Result<T, String>;
+type C<'a> = State<'a, Arc<Core>>;
+
+fn e(err: anyhow::Error) -> String {
+    format!("{err:#}")
+}
+
+#[tauri::command]
+pub async fn get_snapshot(core: C<'_>) -> Res<Snapshot> {
+    Ok(core.snapshot())
+}
+
+#[tauri::command]
+pub async fn create_cluster(core: C<'_>, name: String) -> Res<Cluster> {
+    Ok(core.create_cluster(&name))
+}
+
+#[tauri::command]
+pub async fn update_cluster(core: C<'_>, cluster: Cluster) -> Res<()> {
+    core.update_cluster(cluster).map_err(e)
+}
+
+#[tauri::command]
+pub async fn delete_cluster(core: C<'_>, id: String, with_sessions: bool) -> Res<()> {
+    core.delete_cluster(&id, with_sessions);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn move_cluster(core: C<'_>, id: String, before: Option<String>) -> Res<()> {
+    core.move_cluster(&id, before.as_deref());
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn create_session(core: C<'_>, input: NewSession) -> Res<SessionSpec> {
+    core.inner().create_session(input).map_err(e)
+}
+
+#[tauri::command]
+pub async fn update_session(core: C<'_>, spec: SessionSpec) -> Res<bool> {
+    core.update_session(spec).map_err(e)
+}
+
+#[tauri::command]
+pub async fn delete_session(core: C<'_>, id: String) -> Res<()> {
+    core.delete_session(&id);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn move_session(core: C<'_>, id: String, cluster_id: Option<String>, before: Option<String>) -> Res<()> {
+    core.move_session(&id, cluster_id, before.as_deref());
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn start_session(core: C<'_>, id: String) -> Res<()> {
+    core.inner().start_session(&id, false).map_err(e)
+}
+
+#[tauri::command]
+pub async fn stop_session(core: C<'_>, id: String) -> Res<()> {
+    core.stop_session(&id);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn restart_session(core: C<'_>, id: String, fresh: bool) -> Res<()> {
+    core.inner().restart_session(&id, fresh).map_err(e)
+}
+
+#[tauri::command]
+pub async fn clear_history(core: C<'_>, id: String) -> Res<()> {
+    core.clear_history(&id);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn attach(core: C<'_>, id: String, on_data: Channel<InvokeResponseBody>) -> Res<()> {
+    core.attach(&id, Box::new(move |bytes: &[u8]| on_data.send(InvokeResponseBody::Raw(bytes.to_vec())).is_ok()))
+        .map_err(e)
+}
+
+#[tauri::command]
+pub async fn write_input(core: C<'_>, id: String, data: String) -> Res<()> {
+    core.write_input(&id, data.as_bytes()).map_err(e)
+}
+
+#[tauri::command]
+pub async fn resize(core: C<'_>, id: String, cols: u16, rows: u16) -> Res<()> {
+    core.resize(&id, cols, rows);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn forward(
+    core: C<'_>,
+    from: String,
+    to: String,
+    text: Option<String>,
+    lines: Option<usize>,
+    prefix: Option<String>,
+    submit: bool,
+) -> Res<()> {
+    core.forward(&from, &to, text, lines.unwrap_or(80), prefix, submit).map_err(e)
+}
+
+#[tauri::command]
+pub async fn send_text(core: C<'_>, id: String, text: String, submit: bool) -> Res<()> {
+    core.send_text(&id, &text, submit).map_err(e)
+}
+
+#[tauri::command]
+pub async fn read_screen(core: C<'_>, id: String, lines: usize) -> Res<String> {
+    core.read_screen(&id, lines).map_err(e)
+}
+
+#[tauri::command]
+pub async fn set_ui(core: C<'_>, ui: UiState) -> Res<()> {
+    core.set_ui(ui);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn update_settings(core: C<'_>, settings: Settings) -> Res<()> {
+    core.update_settings(settings);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn list_templates(core: C<'_>) -> Res<Vec<Template>> {
+    let mut t = crate::templates::builtin();
+    t.extend(core.workspace().templates);
+    Ok(t)
+}
+
+#[tauri::command]
+pub async fn apply_template(core: C<'_>, id: String, base: String, cluster_name: Option<String>) -> Res<Cluster> {
+    let mut all = crate::templates::builtin();
+    all.extend(core.workspace().templates);
+    let t = all.into_iter().find(|t| t.id == id).ok_or("template not found")?;
+    core.inner().apply_template(&t, &base, cluster_name).map_err(e)
+}
+
+#[tauri::command]
+pub async fn save_template(core: C<'_>, cluster_id: String, name: String) -> Res<Template> {
+    core.save_cluster_as_template(&cluster_id, &name).map_err(e)
+}
+
+#[tauri::command]
+pub async fn delete_template(core: C<'_>, id: String) -> Res<()> {
+    core.delete_template(&id);
+    Ok(())
+}

@@ -1,0 +1,170 @@
+import "@xterm/xterm/css/xterm.css";
+import "./styles.css";
+import { api } from "./api";
+import { store } from "./state";
+import { h, toast, errMsg } from "./ui";
+import { renderSidebar, newClusterPrompt } from "./sidebar";
+import { renderMain, refreshPaneChrome, viewKey, focusTerm, renderStatusBar } from "./views";
+import { newSessionDialog, forwardDialog, templatesDialog } from "./dialogs";
+import { settingsDialog } from "./settings";
+import { configureTerminals } from "./terminals";
+import { applyAppearance, DEFAULT_APPEARANCE } from "./themes";
+import { actionFor, setOverrides } from "./keys";
+import { openPalette, registerActions, runAction } from "./palette";
+
+async function boot() {
+  const app = document.getElementById("app")!;
+  try {
+    await store.init();
+  } catch (e) {
+    app.replaceChildren(h("div", { class: "welcome" }, h("h2", {}, "Nebulon failed to start"), h("pre", {}, errMsg(e))));
+    return;
+  }
+
+  const sidebar = h("aside", { id: "sidebar" });
+  const resizer = h("div", { id: "resizer", title: "Drag to resize · double-click to hide" });
+  const main = h("main", { id: "main" });
+  const statusbar = h("footer", { id: "statusbar" });
+  const shell = h("div", { id: "shell" }, sidebar, resizer, main);
+  app.replaceChildren(shell, statusbar);
+
+  const appearance = () => ({ ...DEFAULT_APPEARANCE, ...(store.ws.settings.appearance ?? {}) });
+  let lastAppearance = "";
+  const syncAppearance = () => {
+    const a = appearance();
+    const key = JSON.stringify(a);
+    if (key === lastAppearance) return;
+    lastAppearance = key;
+    configureTerminals(a, applyAppearance(a));
+  };
+
+  const applySidebar = () => {
+    const ui = store.ws.ui;
+    sidebar.style.width = `${ui.sidebarWidth}px`;
+    app.classList.toggle("sidebar-hidden", ui.sidebarHidden);
+  };
+
+  let lastKey = "";
+  const render = () => {
+    setOverrides(store.ws.settings.keybindings ?? {});
+    syncAppearance();
+    applySidebar();
+    renderSidebar(sidebar);
+    const key = viewKey();
+    if (key !== lastKey) {
+      lastKey = key;
+      renderMain(main);
+      const v = store.ws.ui.view;
+      if (v?.kind === "session") setTimeout(() => focusTerm(v.id), 30);
+    } else {
+      refreshPaneChrome();
+    }
+    statusbar.classList.toggle("hidden", !appearance().showStatusBar);
+    if (appearance().showStatusBar) renderStatusBar(statusbar);
+    const n = store.attention.size;
+    document.title = n ? `Nebulon (${n})` : "Nebulon";
+  };
+  store.on(render);
+
+  // Attention: a session that needs input or just finished while not on screen.
+  store.onStatus((id, prev, info) => {
+    const visible = store.visibleSessions().includes(id) && document.hasFocus();
+    const s = store.session(id);
+    if (!s || visible) return;
+    if (info.status === "waiting" && prev?.status !== "waiting") {
+      store.attention.add(id);
+      toast(`${s.name} needs your input${info.detail ? ": " + info.detail : ""}`, "warn");
+    } else if (info.status === "idle" && prev?.status === "working" && info.hookDriven) {
+      store.attention.add(id);
+      toast(`${s.name} finished`, "ok", 2500);
+    } else if (info.status === "errored" && prev?.status !== "errored") {
+      store.attention.add(id);
+      toast(`${s.name}: ${info.detail ?? "error"}`, "error");
+    }
+  });
+  window.addEventListener("focus", () => {
+    for (const id of store.visibleSessions()) store.attention.delete(id);
+    store.emit();
+  });
+
+  // Sidebar resize (mirrored when the sidebar is on the right).
+  resizer.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    const right = document.documentElement.dataset.sidebar === "right";
+    const startX = e.clientX, startW = store.ws.ui.sidebarWidth;
+    const move = (ev: MouseEvent) => {
+      const dx = (ev.clientX - startX) * (right ? -1 : 1);
+      store.ws.ui.sidebarWidth = Math.max(190, Math.min(560, startW + dx));
+      applySidebar();
+    };
+    const up = () => {
+      document.removeEventListener("mousemove", move);
+      document.removeEventListener("mouseup", up);
+      store.saveUi();
+    };
+    document.addEventListener("mousemove", move);
+    document.addEventListener("mouseup", up);
+  });
+  const toggleSidebar = () => {
+    store.ws.ui.sidebarHidden = !store.ws.ui.sidebarHidden;
+    store.saveUi();
+    render();
+  };
+  resizer.addEventListener("dblclick", toggleSidebar);
+
+  const focusedId = () => store.focused ?? (store.ws.ui.view?.kind === "session" ? store.ws.ui.view.id : null);
+  const zoom = (delta: number | null) => {
+    const s = structuredClone(store.ws.settings);
+    s.appearance = { ...appearance(), terminalFontSize: delta === null ? DEFAULT_APPEARANCE.terminalFontSize : Math.max(8, Math.min(32, appearance().terminalFontSize + delta)) };
+    api.updateSettings(s).then(() => store.refresh());
+  };
+  registerActions({
+    palette: openPalette,
+    newSession: () => newSessionDialog({ clusterId: store.ws.ui.view?.kind === "cluster" ? store.ws.ui.view.id : null }),
+    newCluster: newClusterPrompt,
+    templates: templatesDialog,
+    settings: () => settingsDialog(),
+    toggleSidebar,
+    nextSession: () => cycle(1),
+    prevSession: () => cycle(-1),
+    toggleClusterView: () => {
+      const v = store.ws.ui.view;
+      const cur = focusedId();
+      if (v?.kind === "cluster" && cur && store.session(cur)) store.setView({ kind: "session", id: cur });
+      else if (cur && store.session(cur)?.clusterId) store.setView({ kind: "cluster", id: store.session(cur)!.clusterId! });
+    },
+    forward: () => { const c = focusedId(); if (c) forwardDialog(c); },
+    restartSession: () => { const c = focusedId(); if (c) api.restart(c, false).catch((e) => toast(errMsg(e), "error")); },
+    zoomIn: () => zoom(1),
+    zoomOut: () => zoom(-1),
+    zoomReset: () => zoom(null),
+  });
+  const cycle = (dir: number) => {
+    const all = store.ws.sessions.map((s) => s.id);
+    if (!all.length) return;
+    const cur = focusedId();
+    const i = cur ? all.indexOf(cur) : -1;
+    store.setView({ kind: "session", id: all[(i + dir + all.length) % all.length] });
+  };
+
+  document.addEventListener("keydown", (e) => {
+    if (document.querySelector(".backdrop")) return;
+    const id = actionFor(e);
+    if (!id) return;
+    e.preventDefault();
+    e.stopPropagation();
+    runAction(id);
+  }, true);
+
+  window.addEventListener("contextmenu", (e) => {
+    if (!(e.target as HTMLElement).closest("input,textarea")) e.preventDefault();
+  });
+
+  if (store.snap.loadSource === "backup" || store.snap.loadSource === "temp") {
+    toast("Workspace restored from backup (the main file was damaged).", "warn", 8000);
+  }
+  if (!store.ws.ui.view && store.ws.sessions.length) store.setView({ kind: "session", id: store.ws.sessions[0].id });
+  render();
+}
+
+boot();

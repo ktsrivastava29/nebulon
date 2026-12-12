@@ -1,0 +1,51 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Nebulon",
+  "mainBinaryName": "nebulon",
+  "version": "0.1.0",
+  "identifier": "dev.nebulon.app",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Nebulon",
+        "width": 1280,
+        "height": 760,
+        "center": true,
+        "theme": "Dark",
+        "minWidth": 720,
+        "minHeight": 420,
+        "backgroundColor": "#0d0b14"
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "rpm", "appimage", "dmg", "app", "nsis", "msi"],
+    "category": "DeveloperTool",
+    "shortDescription": "Terminal orchestrator for parallel Claude Code sessions",
+    "longDescription": "Nebulon organizes parallel Claude Code sessions into clusters with reboot-proof persistence, model routing, permission-mode control and session-to-session coordination.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "nsis": { "installMode": "currentUser" }
+    },
+    "linux": {
+      "deb": { "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0"] }
+    }
+  }
+}

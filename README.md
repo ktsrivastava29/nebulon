@@ -1,0 +1,186 @@
+<p align="center">
+  <img src="src-tauri/icons/128x128@2x.png" width="112" alt="Nebulon logo" />
+</p>
+
+<h1 align="center">Nebulon</h1>
+
+<p align="center">
+  <b>A lightweight desktop orchestrator for running many Claude Code sessions in parallel.</b><br/>
+  Clustered workspaces · reboot-proof persistence · model routing · permission control · session-to-session coordination
+</p>
+
+<p align="center">
+  macOS · Windows · Linux &nbsp;|&nbsp; ~2 MB installer · ~8 MB binary &nbsp;|&nbsp; MIT
+</p>
+
+---
+
+<p align="center">
+  <img src="docs/screenshots/cluster.png" alt="A cluster of three sessions side by side: builder, tester and a Claude reviewer" width="900" />
+</p>
+
+<table>
+  <tr>
+    <td><img src="docs/screenshots/routing.png" alt="Token saver: per-role model and effort routing" /></td>
+    <td><img src="docs/screenshots/templates.png" alt="Workspace templates" /></td>
+    <td><img src="docs/screenshots/appearance.png" alt="Appearance settings: themes, layout, fonts" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Model routing by role</sub></td>
+    <td align="center"><sub>Workspace templates</sub></td>
+    <td align="center"><sub>Themes &amp; layout</sub></td>
+  </tr>
+</table>
+
+## Why Nebulon?
+
+Running Claude Code in five terminal tabs works until it doesn't. You lose track of which tab is waiting for a permission prompt. A laptop restart wipes your layout. Your "tester" session runs on the same expensive model as your "architect". Two sessions quietly edit the same files.
+
+Nebulon is a terminal multiplexer built for that workflow:
+
+- **Clusters.** Group sessions (builder + tester, architect + squad) into collapsible clusters. Watch a whole cluster side by side, or focus on one session. Names are yours and stay exactly as you typed them.
+- **Reboot-proof.** Clusters, names, folders, layout and scrollback survive a crash, a power loss or a reboot. Claude conversations resume through `claude --resume`. If a conversation can't be resumed, Nebulon starts a fresh one in the same tab and keeps the old history above it.
+- **Token saver.** Pick the model and effort per session, per cluster or **by role**. For example: `architect → opus/high`, `tester → haiku/low`. You can turn it on or off, edit every route, and each pane shows where its model came from (`haiku · role:tester`).
+- **Permission control.** Each session runs in **Normal**, **Auto** or **Skip-permissions** mode. Skip-permissions is locked until you unlock it in Settings, needs a typed confirmation, gets a red border, is refused when Nebulon runs as root, and stays paused after a reboot by default.
+- **Live status.** Claude Code hooks report state exactly, so Nebulon doesn't have to guess from screen output: 🔵 working · 🟠 needs you · 🟢 ready · 🔴 error. Sessions that need you are highlighted even when they're off-screen.
+- **Sessions that cooperate.** Every session can run the `nebulon` CLI. A tester Claude can `nebulon read builder`, `nebulon send builder "3 tests fail: …"`, `nebulon wait builder --until idle` or `nebulon spawn --role tester`. In the UI you can forward output, broadcast to a cluster, or send a selection to another session.
+- **Conflict guard.** Nebulon warns when two Claude sessions can edit the same files: same git worktree, or nested folders. One click can put a session in its **own git worktree** on its own branch instead.
+- **Templates.** Start from blueprints like *Builder + Tester* or *Architect + 2 isolated Builders + Reviewer*, or save any cluster as your own template.
+
+## Install
+
+Download the installer for your platform from **[Releases](../../releases)**:
+
+| OS | File | Notes |
+|---|---|---|
+| Windows 10/11 | `Nebulon_x.y.z_x64-setup.exe` (per-user, no admin) or `.msi` | WebView2 is preinstalled on Win 11; the installer fetches it on Win 10 if missing. |
+| macOS 12+ | `Nebulon_x.y.z_aarch64.dmg` (Apple Silicon) / `_x64.dmg` (Intel) | Unsigned builds: `xattr -dr com.apple.quarantine /Applications/Nebulon.app` |
+| Linux | `.AppImage` (any distro), `.deb`, `.rpm` | Needs WebKitGTK 4.1 (preinstalled on most desktops). |
+
+**Requirement:** [Claude Code](https://docs.anthropic.com/en/docs/claude-code) on your `PATH`, or its full path set in *Settings → Claude command*. Nebulon reads your login shell's `PATH`, so a `claude` installed with npm, Homebrew or the native installer is found even when you launch Nebulon from the Dock or Start menu.
+
+### Build from source
+
+```bash
+# prerequisites: Rust (stable), Node 20+, and on Linux: libwebkit2gtk-4.1-dev librsvg2-dev
+git clone https://github.com/ktsrivastava29/nebulon && cd nebulon
+npm install
+npm run app:dev      # run with hot reload
+npm run app:build    # produce installers in src-tauri/target/release/bundle/
+```
+
+## Quickstart
+
+1. **+ Session** → name it `builder`, pick your project folder, role `builder`.
+2. **+ Session** again → `tester`, same folder, role `tester`. It runs on Haiku by default.
+3. Drag both onto a new cluster, then click the cluster to see them side by side.
+4. Tell the tester: *"When I say go, run the test suite and report failures to the builder with `nebulon send builder`."*
+5. Quit Nebulon or reboot your machine. On the next launch everything is back where it was, and both conversations have resumed.
+
+Or open **Templates** (▦) and pick **Builder + Tester**, which sets up the same thing in one step.
+
+### Keyboard
+
+| Shortcut (Cmd on macOS) | Action |
+|---|---|
+| `Ctrl+Shift+N` | New session |
+| `Ctrl+Shift+↑ / ↓` | Previous / next session |
+| `Ctrl+Shift+F` | Forward the focused session's output |
+| `Ctrl+Shift+B` | Toggle sidebar |
+| `Ctrl+Shift+K` | Templates |
+| `Ctrl+Shift+C / V` | Copy / paste in the terminal |
+| Double-click a name | Rename it inline |
+
+All app shortcuts use `Ctrl+Shift` so that `Ctrl+B`, `Ctrl+R` and other keys reach your shell and Claude unchanged.
+
+## The `nebulon` CLI (session-to-session coordination)
+
+Inside any Nebulon session, `nebulon` is already on `PATH` and connected to the app. Claude can run it with its Bash tool. When *Peer awareness* is on (the default), Claude is told the CLI exists.
+
+```text
+nebulon list [--json]                       sessions, clusters, status, model
+nebulon read <session> [--lines 80]         a peer's recent screen, as clean text
+nebulon send <session> "message"            type into a peer and press Enter (stdin with -)
+nebulon keys <session> esc | enter | down…  press keys (answer a prompt, interrupt)
+nebulon wait <session> --until idle         block until the peer finishes (or waiting/exited)
+nebulon spawn --name t2 --role tester --prompt "run e2e tests"   start a helper session
+nebulon status|start|stop|restart <session>
+```
+
+Example of a builder/tester loop, all run by Claude:
+
+```bash
+nebulon send tester "Run the test suite against my last change and report back"
+nebulon wait tester --until idle --timeout 900
+nebulon read tester --lines 60
+```
+
+Sessions are matched by name, case-insensitively, or by id. If two sessions share a name, the one in the caller's own cluster wins. A session can never spawn a peer with more privileges than it has.
+
+## Architecture
+
+```
+┌────────────────────────────── Nebulon (one ~8 MB binary) ──────────────────────────────┐
+│  WebView UI (vanilla TS + xterm.js)        │  Rust core (Tauri v2)                       │
+│  sidebar · cluster grid · dialogs          │                                             │
+│        ▲  raw-byte Channel per terminal    │  Core ── SessionRt × N ── portable-pty      │
+│        │  events: status / workspace       │   │        │  reader thread → scrollback log│
+│        ▼  invoke(): create/start/forward…  │   │        └─ waiter thread → exit/resume   │
+│                                            │   ├─ Store: workspace.json (atomic + .bak)  │
+│                                            │   ├─ conflict: git roots / worktrees        │
+│                                            │   └─ control server 127.0.0.1:<rand>+token  │
+└────────────────────────────────────────────┴───────────────▲─────────────────────────────┘
+                                                             │ one JSON line per request
+                        `nebulon send/read/wait/spawn` ──────┤  (same binary, CLI mode)
+                        Claude Code hooks → `nebulon hook` ──┘  (exact status, session id)
+```
+
+Main decisions. The full rationale is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+- **Tauri v2 instead of Electron.** It uses the OS webview, so the installer is about 2 MB (measured: Windows NSIS 1.97 MB; the binary is 7.8 MB) instead of 100 MB or more, and idle RAM is a fraction of Electron's. Tauri also has native bundlers for dmg, msi/nsis, deb, rpm and AppImage.
+- **The backend owns the sessions; the UI is only a view.** PTYs live in Rust. Output streams to the UI over a raw-byte channel, and the UI can reload without losing anything.
+- **Persistence that tolerates crashes.** `workspace.json` is written atomically (tmp → fsync → rename) and keeps a `.bak`. Scrollback is an append-only log per session, so a power cut loses at most about 300 ms of output and can't corrupt earlier history.
+- **Exact status from hooks.** Nebulon passes `--settings` with hooks to each Claude session. Your own Claude settings are never modified.
+- **One binary is both the GUI and the CLI.** No sidecar to install, and the CLI always matches the app version.
+
+## Persistence & safety guarantees
+
+| Event | What survives |
+|---|---|
+| Clean quit | Everything. Running sessions restart on the next launch per *Settings → Safety → After restart*. |
+| Crash / kill -9 / power loss | Workspace as of the last change (debounced to 300 ms). Scrollback up to the last ~300 ms. A damaged main file falls back to `.bak`, and the corrupt copy is kept as `*.corrupt-<ts>` for inspection. |
+| Claude conversation missing | The tab still opens with its history. A fresh conversation starts and the reason is printed in the terminal. |
+| Resume fails at runtime | If `claude --resume` exits with an error within 8 s, Nebulon automatically starts a fresh conversation once. |
+| Folder deleted | The session starts in your home folder and prints a note. |
+| Second Nebulon launch | Focuses the existing window instead of running two instances on the same workspace. |
+
+Data lives in your per-user data dir: `%APPDATA%\nebulon`, `~/Library/Application Support/nebulon` or `~/.local/share/nebulon`. Set `NEBULON_DATA_DIR` to override it, for example for a portable install.
+
+## Platform notes
+
+- **Windows.** Uses ConPTY. Nebulon answers ConPTY's start-up cursor query itself, so sessions run even before the UI attaches. npm `.cmd` shims are launched through PowerShell with literal quoting, so paths with spaces work.
+- **macOS / Linux.** The `PATH` comes from your login shell, with a 4 s timeout. Skip-permissions mode is refused when Nebulon runs as root, matching Claude Code's own rule.
+- **Resizing.** Each pane reports its exact size to its PTY, debounced. The cluster grid uses columns, rows or a grid, chosen per cluster.
+
+## Configuration reference
+
+Everything is set from the UI (*Settings ⚙*) and stored in `workspace.json`:
+
+| Setting | Default |
+|---|---|
+| Claude command | `claude` |
+| Token saver | on. Routes: architect `opus/high`, builder `opus`, reviewer `sonnet`, tester `haiku/low`, scout `haiku/low` |
+| Precedence | model/effort: session › role (if token saver on) › cluster › default › Claude's default |
+| Permission flags | Normal `--permission-mode manual`, Auto `--permission-mode auto`, Skip `--dangerously-skip-permissions` (editable in case Claude Code renames them) |
+| Allow skip-permissions | off |
+| After restart | restart running sessions, keep skip-permission ones paused |
+| Status hooks / peer awareness / pass `--name` / conflict warnings | on |
+| Scrollback on disk | 4 MB per session (compacted to the newest half when full) |
+
+## Contributing
+
+PRs are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). Run `npm test` to execute the Rust unit tests and the headless integration tests, which use real PTYs, the control socket and simulated crash/restore.
+
+## License
+
+[MIT](LICENSE). Not affiliated with Anthropic. "Claude" and "Claude Code" are trademarks of Anthropic.
