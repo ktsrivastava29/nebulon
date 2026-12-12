@@ -8,9 +8,12 @@ export type Layout = "columns" | "rows" | "grid";
 export type Status = "stopped" | "starting" | "working" | "waiting" | "idle" | "exited" | "errored";
 export type RestorePolicy = "all" | "skipDangerous" | "none";
 
+export interface Group { id: string; name: string; collapsed: boolean; layout: Layout }
+
 export interface Cluster {
   id: string;
   name: string;
+  groupId: string | null;
   collapsed: boolean;
   layout: Layout;
   model: string | null;
@@ -25,6 +28,7 @@ export interface SessionSpec {
   id: string;
   name: string;
   clusterId: string | null;
+  groupId: string | null;
   cwd: string;
   kind: SessionKind;
   role: string | null;
@@ -40,7 +44,7 @@ export interface SessionSpec {
   wasRunning: boolean;
 }
 
-export type ViewRef = { kind: "session"; id: string } | { kind: "cluster"; id: string };
+export type ViewRef = { kind: "session"; id: string } | { kind: "cluster"; id: string } | { kind: "group"; id: string };
 export interface UiState { view: ViewRef | null; sidebarWidth: number; sidebarHidden: boolean }
 export interface Route { model: string | null; effort: string | null }
 
@@ -94,6 +98,7 @@ export interface Template { id: string; name: string; description: string; layou
 
 export interface Workspace {
   version: number;
+  groups: Group[];
   clusters: Cluster[];
   sessions: SessionSpec[];
   ui: UiState;
@@ -120,7 +125,7 @@ export interface Snapshot {
 }
 
 export interface NewSession {
-  name: string; cwd: string; clusterId: string | null; kind: SessionKind; role: string | null; model: string | null;
+  name: string; cwd: string; clusterId: string | null; groupId?: string | null; kind: SessionKind; role: string | null; model: string | null;
   permissionMode: PermissionMode | null; effort: string | null; initialPrompt: string | null; shell: string | null;
   isolate: boolean; start: boolean;
 }
@@ -131,6 +136,12 @@ export const api = {
   updateCluster: (cluster: Cluster) => invoke<void>("update_cluster", { cluster }),
   deleteCluster: (id: string, withSessions: boolean) => invoke<void>("delete_cluster", { id, withSessions }),
   moveCluster: (id: string, before: string | null) => invoke<void>("move_cluster", { id, before }),
+  createGroup: (name: string) => invoke<Group>("create_group", { name }),
+  updateGroup: (group: Group) => invoke<void>("update_group", { group }),
+  deleteGroup: (id: string) => invoke<void>("delete_group", { id }),
+  moveGroup: (id: string, before: string | null) => invoke<void>("move_group", { id, before }),
+  setClusterGroup: (clusterId: string, groupId: string | null) => invoke<void>("set_cluster_group", { clusterId, groupId }),
+  setSessionGroup: (sessionId: string, groupId: string | null, before: string | null) => invoke<void>("set_session_group", { sessionId, groupId, before }),
   createSession: (input: NewSession) => invoke<SessionSpec>("create_session", { input }),
   updateSession: (spec: SessionSpec) => invoke<boolean>("update_session", { spec }),
   deleteSession: (id: string) => invoke<void>("delete_session", { id }),

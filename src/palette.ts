@@ -30,9 +30,11 @@ function score(q: string, text: string): number {
 function items(): Item[] {
   const out: Item[] = [];
   for (const s of store.ws.sessions) {
-    const c = s.clusterId ? store.cluster(s.clusterId)?.name : undefined;
+    const gid = store.groupOf(s);
+    const c = [gid ? store.group(gid)?.name : undefined, s.clusterId ? store.cluster(s.clusterId)?.name : undefined].filter(Boolean).join(" › ") || undefined;
     out.push({ label: s.name, detail: [c, s.role, store.status(s.id).status].filter(Boolean).join(" · "), icon: s.kind === "shell" ? "terminal" : "bolt", run: () => store.setView({ kind: "session", id: s.id }) });
   }
+  for (const g of store.ws.groups ?? []) out.push({ label: g.name, detail: `group · ${store.sessionsInGroup(g.id).length} sessions`, icon: "folder", run: () => store.setView({ kind: "group", id: g.id }) });
   for (const c of store.ws.clusters) out.push({ label: c.name, detail: `cluster · ${store.sessionsIn(c.id).length} sessions`, icon: "cluster", run: () => store.setView({ kind: "cluster", id: c.id }) });
   for (const id of Object.keys(ACTIONS) as ActionId[]) {
     if (id === "palette") continue;

@@ -124,6 +124,8 @@ pub struct NewSession {
     pub name: String,
     pub cwd: String,
     pub cluster_id: Option<String>,
+    /// Group for a session created outside any cluster.
+    pub group_id: Option<String>,
     pub kind: SessionKind,
     pub role: Option<String>,
     pub model: Option<String>,
@@ -425,6 +427,76 @@ impl Core {
         self.changed();
     }
 
+    // ---------------------------------------------------------------- groups
+
+    pub fn create_group(&self, name: &str) -> Group {
+        let g = Group {
+            id: new_id(),
+            name: if name.trim().is_empty() { "New group".into() } else { name.to_string() },
+            ..Default::default()
+        };
+        self.mutate(|ws| ws.groups.push(g.clone()));
+        self.changed();
+        g
+    }
+
+    pub fn update_group(&self, g: Group) -> Result<()> {
+        self.mutate(|ws| match ws.groups.iter_mut().find(|x| x.id == g.id) {
+            Some(cur) => {
+                *cur = g;
+                Ok(())
+            }
+            None => Err(anyhow!("group not found")),
+        })?;
+        self.changed();
+        Ok(())
+    }
+
+    /// Remove a group. Its clusters and sessions stay, just ungrouped.
+    pub fn delete_group(&self, id: &str) {
+        self.mutate(|ws| {
+            ws.groups.retain(|g| g.id != id);
+            ws.normalize();
+        });
+        self.changed();
+    }
+
+    pub fn move_group(&self, id: &str, before: Option<&str>) {
+        self.mutate(|ws| {
+            let Some(i) = ws.groups.iter().position(|g| g.id == id) else { return };
+            let g = ws.groups.remove(i);
+            let at = before.and_then(|b| ws.groups.iter().position(|g| g.id == b)).unwrap_or(ws.groups.len());
+            ws.groups.insert(at, g);
+        });
+        self.changed();
+    }
+
+    /// File a cluster under a group (or none).
+    pub fn set_cluster_group(&self, cluster_id: &str, group_id: Option<String>) {
+        self.mutate(|ws| {
+            let gid = group_id.filter(|g| ws.groups.iter().any(|x| &x.id == g));
+            if let Some(c) = ws.cluster_mut(cluster_id) {
+                c.group_id = gid;
+            }
+        });
+        self.changed();
+    }
+
+    /// Put a session directly in a group (taking it out of its cluster), or
+    /// back to the top level with `None`.
+    pub fn set_session_group(&self, session_id: &str, group_id: Option<String>, before: Option<&str>) {
+        self.mutate(|ws| {
+            let gid = group_id.filter(|g| ws.groups.iter().any(|x| &x.id == g));
+            let Some(i) = ws.sessions.iter().position(|s| s.id == session_id) else { return };
+            let mut s = ws.sessions.remove(i);
+            s.cluster_id = None;
+            s.group_id = gid;
+            let at = before.and_then(|b| ws.sessions.iter().position(|s| s.id == b)).unwrap_or(ws.sessions.len());
+            ws.sessions.insert(at, s);
+        });
+        self.changed();
+    }
+
     // ---------------------------------------------------------------- sessions
 
     pub fn create_session(self: &Arc<Self>, n: NewSession) -> Result<SessionSpec> {
@@ -462,6 +534,7 @@ impl Core {
         let spec = SessionSpec {
             id: new_id(),
             name,
+            group_id: if n.cluster_id.is_some() { None } else { n.group_id },
             cluster_id: n.cluster_id,
             cwd,
             kind: n.kind,
@@ -508,6 +581,9 @@ impl Core {
                 || cur.extra_args != s.extra_args
                 || cur.shell != s.shell;
             cur.name = s.name;
+            if s.cluster_id.is_some() {
+                cur.group_id = None;
+            }
             cur.cluster_id = s.cluster_id;
             cur.role = s.role.filter(|r| !r.trim().is_empty()).map(|r| r.to_lowercase());
             cur.model = s.model.filter(|m| !m.trim().is_empty());
@@ -542,6 +618,9 @@ impl Core {
             let Some(i) = ws.sessions.iter().position(|s| s.id == id) else { return };
             let mut s = ws.sessions.remove(i);
             s.cluster_id = cluster_id.filter(|c| ws.cluster(c).is_some());
+            if s.cluster_id.is_some() {
+                s.group_id = None;
+            }
             let at = before.and_then(|b| ws.sessions.iter().position(|s| s.id == b)).unwrap_or(ws.sessions.len());
             ws.sessions.insert(at, s);
         });
@@ -1036,6 +1115,7 @@ impl Core {
                 name: ts.name.clone(),
                 cwd: cwd.to_string_lossy().into_owned(),
                 cluster_id: Some(c.id.clone()),
+                group_id: None,
                 kind: ts.kind,
                 role: ts.role.clone(),
                 model: ts.model.clone(),

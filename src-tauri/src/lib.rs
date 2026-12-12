@@ -50,16 +50,21 @@ impl EventSink for TauriSink {
 }
 
 pub fn run() {
-    let app = tauri::Builder::default()
-        // Must be first: a second launch focuses the existing window instead of
-        // fighting over the same workspace file.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let mut builder = tauri::Builder::default();
+    // A second launch focuses the existing window instead of fighting over the
+    // same workspace file. A copy started with its own NEBULON_DATA_DIR
+    // (portable install, testing) has a separate workspace, so it may run
+    // alongside. Must be the first plugin.
+    if std::env::var_os("NEBULON_DATA_DIR").is_none() {
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
                 let _ = w.show();
                 let _ = w.set_focus();
             }
-        }))
+        }));
+    }
+    let app = builder
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -78,6 +83,12 @@ pub fn run() {
             commands::update_cluster,
             commands::delete_cluster,
             commands::move_cluster,
+            commands::create_group,
+            commands::update_group,
+            commands::delete_group,
+            commands::move_group,
+            commands::set_cluster_group,
+            commands::set_session_group,
             commands::create_session,
             commands::update_session,
             commands::delete_session,

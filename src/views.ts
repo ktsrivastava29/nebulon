@@ -4,7 +4,7 @@ import { store } from "./state";
 import { h, contextMenu, toast, errMsg, shortPath } from "./ui";
 import { icon } from "./icons";
 import { getTerm, scheduleFit, focusTerm } from "./terminals";
-import { sessionMenu, statusDot, inlineRename, renameSession, clusterMenu } from "./sidebar";
+import { sessionMenu, statusDot, inlineRename, renameSession, clusterMenu, groupMenu } from "./sidebar";
 import { forwardDialog, sessionSettingsDialog, newSessionDialog, templatesDialog } from "./dialogs";
 import { comboFor, pretty } from "./keys";
 import { modelMenu, claudeMenu, claudeCommand, defaultModelMenu, modelLabel } from "./models";
@@ -59,7 +59,8 @@ function paneHead(s: SessionSpec, inCluster: boolean) {
       btn("send", `Forward output (${pretty(comboFor("forward"))})`, () => forwardDialog(s.id), "opt"),
       btn("settings", "Session settings", () => sessionSettingsDialog(s.id), "opt"),
       inCluster ? btn("maximize", "Focus this session", () => store.setView({ kind: "session", id: s.id }))
-        : s.clusterId ? btn("grid", "Back to cluster view", () => store.setView({ kind: "cluster", id: s.clusterId! })) : null,
+        : s.clusterId ? btn("grid", "Back to cluster view", () => store.setView({ kind: "cluster", id: s.clusterId! }))
+        : s.groupId ? btn("grid", "Back to group view", () => store.setView({ kind: "group", id: s.groupId! })) : null,
       btn("more", "More", (e) => { const b = (e.currentTarget as HTMLElement).getBoundingClientRect(); contextMenu(b.right - 220, b.bottom + 4, sessionMenu(s)); })),
   );
   head.addEventListener("contextmenu", (e) => { e.preventDefault(); contextMenu(e.clientX, e.clientY, sessionMenu(s)); });
@@ -116,28 +117,33 @@ export function renderMain(root: HTMLElement) {
   const v = store.ws.ui.view;
   const ids = store.visibleSessions();
   panes.clear();
-  if (!v || (v.kind === "session" && !ids.length) || (v.kind === "cluster" && !store.cluster(v.id))) {
+  if (!v || (v.kind === "session" && !ids.length) || (v.kind === "cluster" && !store.cluster(v.id)) || (v.kind === "group" && !store.group(v.id))) {
     root.replaceChildren(welcome());
     return;
   }
-  if (v.kind === "cluster") {
-    const c = store.cluster(v.id)!;
+  if (v.kind === "cluster" || v.kind === "group") {
+    const isGroup = v.kind === "group";
+    const c = isGroup ? null : store.cluster(v.id)!;
+    const g = isGroup ? store.group(v.id)! : null;
+    const layout = (c ?? g)!.layout;
+    const setLayout = (l: typeof layout) => run((c ? api.updateCluster({ ...c, layout: l }) : api.updateGroup({ ...g!, layout: l })).then(() => store.refresh()));
+    const preset = c ? { clusterId: c.id } : { groupId: g!.id };
     const bar = h("div", { class: "cluster-bar" },
-      icon("cluster", 15),
-      h("b", {}, c.name),
-      h("span", { class: "muted small" }, `${ids.length} session${ids.length === 1 ? "" : "s"}`),
+      icon(isGroup ? "folder" : "cluster", 15),
+      h("b", {}, (c ?? g)!.name),
+      h("span", { class: "muted small" }, `${isGroup ? "group · " : ""}${ids.length} session${ids.length === 1 ? "" : "s"}`),
       h("span", { class: "spacer" }),
       h("div", { class: "seg" }, ...(["columns", "rows", "grid"] as const).map((l) =>
-        h("button", { class: c.layout === l ? "sel" : "", title: `Layout: ${l}`, onClick: () => run(api.updateCluster({ ...c, layout: l }).then(() => store.refresh())) }, l[0].toUpperCase() + l.slice(1)))),
-      h("button", { class: "btn small", onClick: () => newSessionDialog({ clusterId: c.id }) }, icon("plus", 13), "Session"),
-      h("button", { class: "icon-btn", title: "Cluster actions", onClick: (e: MouseEvent) => { const b = (e.currentTarget as HTMLElement).getBoundingClientRect(); contextMenu(b.right - 240, b.bottom + 4, clusterMenu(c)); } }, icon("more", 15)));
+        h("button", { class: layout === l ? "sel" : "", title: `Layout: ${l}`, onClick: () => setLayout(l) }, l[0].toUpperCase() + l.slice(1)))),
+      h("button", { class: "btn small", onClick: () => newSessionDialog(preset) }, icon("plus", 13), "Session"),
+      h("button", { class: "icon-btn", title: isGroup ? "Group actions" : "Cluster actions", onClick: (e: MouseEvent) => { const b = (e.currentTarget as HTMLElement).getBoundingClientRect(); contextMenu(b.right - 240, b.bottom + 4, c ? clusterMenu(c) : groupMenu(g!)); } }, icon("more", 15)));
     if (!ids.length) {
-      root.replaceChildren(bar, h("div", { class: "welcome" }, h("h2", {}, "This cluster is empty"),
-        h("button", { class: "btn primary", onClick: () => newSessionDialog({ clusterId: c.id }) }, icon("plus", 14), "Add a session")));
+      root.replaceChildren(bar, h("div", { class: "welcome" }, h("h2", {}, `This ${isGroup ? "group" : "cluster"} is empty`),
+        h("button", { class: "btn primary", onClick: () => newSessionDialog(preset) }, icon("plus", 14), "Add a session")));
       return;
     }
     const n = ids.length;
-    const cols = c.layout === "columns" ? n : c.layout === "rows" ? 1 : Math.ceil(Math.sqrt(n));
+    const cols = layout === "columns" ? n : layout === "rows" ? 1 : Math.ceil(Math.sqrt(n));
     const rows = Math.ceil(n / cols);
     const grid = h("div", { class: "grid", style: `grid-template-columns: repeat(${cols}, minmax(0, 1fr)); grid-template-rows: repeat(${rows}, minmax(0, 1fr));` });
     for (const id of ids) {
@@ -157,7 +163,7 @@ export function renderMain(root: HTMLElement) {
 
 /** Update headers/status bars in place without touching terminals. */
 export function refreshPaneChrome() {
-  const inCluster = store.ws.ui.view?.kind === "cluster";
+  const inCluster = store.ws.ui.view?.kind === "cluster" || store.ws.ui.view?.kind === "group";
   for (const [id, pane] of panes) {
     const s = store.session(id);
     if (!s) continue;
@@ -198,8 +204,8 @@ export function renderStatusBar(root: HTMLElement) {
 export function viewKey(): string {
   const v = store.ws.ui.view;
   const ids = store.visibleSessions();
-  const c = v?.kind === "cluster" ? store.cluster(v.id) : null;
-  return JSON.stringify([v, ids, c?.layout]);
+  const layout = v?.kind === "cluster" ? store.cluster(v.id)?.layout : v?.kind === "group" ? store.group(v.id)?.layout : null;
+  return JSON.stringify([v, ids, layout]);
 }
 
 export { focusTerm };

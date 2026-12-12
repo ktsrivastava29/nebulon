@@ -42,6 +42,40 @@ pub async fn move_cluster(core: C<'_>, id: String, before: Option<String>) -> Re
 }
 
 #[tauri::command]
+pub async fn create_group(core: C<'_>, name: String) -> Res<Group> {
+    Ok(core.create_group(&name))
+}
+
+#[tauri::command]
+pub async fn update_group(core: C<'_>, group: Group) -> Res<()> {
+    core.update_group(group).map_err(e)
+}
+
+#[tauri::command]
+pub async fn delete_group(core: C<'_>, id: String) -> Res<()> {
+    core.delete_group(&id);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn move_group(core: C<'_>, id: String, before: Option<String>) -> Res<()> {
+    core.move_group(&id, before.as_deref());
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_cluster_group(core: C<'_>, cluster_id: String, group_id: Option<String>) -> Res<()> {
+    core.set_cluster_group(&cluster_id, group_id);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn set_session_group(core: C<'_>, session_id: String, group_id: Option<String>, before: Option<String>) -> Res<()> {
+    core.set_session_group(&session_id, group_id, before.as_deref());
+    Ok(())
+}
+
+#[tauri::command]
 pub async fn create_session(core: C<'_>, input: NewSession) -> Res<SessionSpec> {
     core.inner().create_session(input).map_err(e)
 }

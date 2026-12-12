@@ -5,6 +5,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 ## [Unreleased]
 
 ### Added
+- **Groups**: named folders in the sidebar for a piece of work. A group holds sessions directly (no cluster needed) and clusters. Click a group to see all its sessions side by side; drag sessions and clusters in or out; right-click for rename, layout, start/stop all.
+- "Put in" picker in the session dialogs to place a session at the top level, in a group, or in a cluster.
+- A copy of Nebulon started with its own `NEBULON_DATA_DIR` can run alongside the main one.
 - Click a pane's model chip to switch that session's model: Nebulon restarts Claude with `--model` and resumes the same conversation. It never edits your global Claude settings (Claude's own `/model` saves the choice as your default).
 - Default-model switcher in the status bar.
 - Pane buttons for `/usage` and a Claude menu (`/usage`, `/context`, `/status`, `/compact`), also in the session's right-click menu.

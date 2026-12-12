@@ -241,3 +241,35 @@ fn failed_resume_falls_back_to_fresh_conversation() {
     core.shutdown();
     std::env::remove_var("CLAUDE_CONFIG_DIR");
 }
+
+#[test]
+fn groups_organize_clusters_and_sessions_and_persist() {
+    let data = tempfile::tempdir().unwrap();
+    let core = Core::new(data.path().to_path_buf(), Arc::new(Sink::default())).unwrap();
+    let g = core.create_group("Payments revamp");
+    let c = core.create_cluster("API");
+    core.set_cluster_group(&c.id, Some(g.id.clone()));
+    let loose = core.create_session(NewSession { name: "notes".into(), group_id: Some(g.id.clone()), kind: SessionKind::Shell, ..Default::default() }).unwrap();
+    let other = core.create_session(NewSession { name: "scratch".into(), kind: SessionKind::Shell, ..Default::default() }).unwrap();
+    core.set_session_group(&other.id, Some(g.id.clone()), None);
+    let ws = core.workspace();
+    assert_eq!(ws.cluster(&c.id).unwrap().group_id.as_deref(), Some(g.id.as_str()));
+    assert_eq!(ws.sessions.iter().find(|s| s.id == loose.id).unwrap().group_id.as_deref(), Some(g.id.as_str()));
+    // Moving a session into a cluster hands its grouping to the cluster.
+    core.move_session(&other.id, Some(c.id.clone()), None);
+    let ws = core.workspace();
+    let s = ws.sessions.iter().find(|s| s.id == other.id).unwrap();
+    assert_eq!((s.cluster_id.as_deref(), s.group_id.as_deref()), (Some(c.id.as_str()), None));
+    // Survives a restart with names verbatim.
+    core.save_now();
+    drop(core);
+    let core = Core::new(data.path().to_path_buf(), Arc::new(Sink::default())).unwrap();
+    assert_eq!(core.workspace().groups[0].name, "Payments revamp");
+    // Deleting the group keeps its contents, just ungrouped.
+    core.delete_group(&g.id);
+    let ws = core.workspace();
+    assert!(ws.groups.is_empty());
+    assert_eq!(ws.cluster(&c.id).unwrap().group_id, None);
+    assert!(ws.sessions.iter().all(|s| s.group_id.is_none()));
+    assert_eq!(ws.sessions.len(), 2);
+}

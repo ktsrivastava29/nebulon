@@ -51,11 +51,25 @@ pub enum Layout {
     Grid,
 }
 
+/// A named folder in the sidebar for one piece of work. Holds clusters and
+/// sessions purely for organization: no model, mode or other settings.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Group {
+    pub id: String,
+    pub name: String,
+    pub collapsed: bool,
+    /// Layout used when every session in the group is viewed at once.
+    pub layout: Layout,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Cluster {
     pub id: String,
     pub name: String,
+    /// Group this cluster is filed under, if any.
+    pub group_id: Option<String>,
     pub collapsed: bool,
     pub layout: Layout,
     /// Cluster-level model override (below session and role routing).
@@ -80,6 +94,9 @@ pub struct SessionSpec {
     /// User-chosen name. Preserved verbatim; never auto-rewritten.
     pub name: String,
     pub cluster_id: Option<String>,
+    /// Group for a session that is not in a cluster (a clustered session
+    /// belongs to its cluster's group).
+    pub group_id: Option<String>,
     pub cwd: String,
     pub kind: SessionKind,
     /// Free-form role (architect, builder, tester, reviewer, scout, ...).
@@ -105,6 +122,7 @@ pub struct SessionSpec {
 pub enum ViewRef {
     Session { id: String },
     Cluster { id: String },
+    Group { id: String },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -117,7 +135,7 @@ pub struct UiState {
 
 impl Default for UiState {
     fn default() -> Self {
-        Self { view: None, sidebar_width: 260, sidebar_hidden: false }
+        Self { view: None, sidebar_width: 290, sidebar_hidden: false }
     }
 }
 
@@ -341,6 +359,8 @@ pub struct Template {
 #[serde(rename_all = "camelCase", default)]
 pub struct Workspace {
     pub version: u32,
+    /// Display order of groups.
+    pub groups: Vec<Group>,
     /// Display order of clusters.
     pub clusters: Vec<Cluster>,
     /// Display order of sessions (within each cluster / ungrouped).
@@ -354,6 +374,7 @@ impl Default for Workspace {
     fn default() -> Self {
         Self {
             version: WORKSPACE_VERSION,
+            groups: vec![],
             clusters: vec![],
             sessions: vec![],
             ui: UiState::default(),
@@ -380,7 +401,15 @@ impl Workspace {
     /// Repair references after loading (deleted clusters, dangling view, dup ids).
     pub fn normalize(&mut self) {
         let mut seen = std::collections::HashSet::new();
+        self.groups.retain(|g| !g.id.is_empty() && seen.insert(g.id.clone()));
+        let group_ids: std::collections::HashSet<_> = self.groups.iter().map(|g| g.id.clone()).collect();
+        let mut seen = std::collections::HashSet::new();
         self.clusters.retain(|c| !c.id.is_empty() && seen.insert(c.id.clone()));
+        for c in &mut self.clusters {
+            if c.group_id.as_ref().is_some_and(|g| !group_ids.contains(g)) {
+                c.group_id = None;
+            }
+        }
         let cluster_ids: std::collections::HashSet<_> = self.clusters.iter().map(|c| c.id.clone()).collect();
         let mut seen = std::collections::HashSet::new();
         self.sessions.retain(|s| !s.id.is_empty() && seen.insert(s.id.clone()));
@@ -390,10 +419,15 @@ impl Workspace {
                     s.cluster_id = None;
                 }
             }
+            // A clustered session takes its group from the cluster.
+            if s.cluster_id.is_some() || s.group_id.as_ref().is_some_and(|g| !group_ids.contains(g)) {
+                s.group_id = None;
+            }
         }
         let valid = match &self.ui.view {
             Some(ViewRef::Session { id }) => self.session(id).is_some(),
             Some(ViewRef::Cluster { id }) => self.cluster(id).is_some(),
+            Some(ViewRef::Group { id }) => self.groups.iter().any(|g| &g.id == id),
             None => true,
         };
         if !valid {

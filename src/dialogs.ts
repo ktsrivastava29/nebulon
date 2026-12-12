@@ -76,16 +76,25 @@ function modeRadios(value: PermissionMode | null, allowInherit: boolean) {
   return { el: wrap, get: () => (nn((wrap.querySelector("input:checked") as HTMLInputElement)?.value ?? "") as PermissionMode | null) };
 }
 
-function clusterSelect(value: string | null) {
-  return select([["", "— no cluster —"], ...store.ws.clusters.map((c) => [c.id, c.name] as [string, string])], value ?? "");
+/** Where a session lives: top level, directly in a group, or in a cluster. */
+function placeSelect(clusterId: string | null, groupId: string | null) {
+  const opts: [string, string][] = [["", "Top level (no group or cluster)"]];
+  for (const g of store.ws.groups ?? []) {
+    opts.push([`g:${g.id}`, `📁 ${g.name}`]);
+    for (const c of store.clustersIn(g.id)) opts.push([`c:${c.id}`, `      ${c.name}  (cluster)`]);
+  }
+  for (const c of store.clustersIn(null)) opts.push([`c:${c.id}`, `${c.name}  (cluster)`]);
+  const sel = select(opts, clusterId ? `c:${clusterId}` : groupId ? `g:${groupId}` : "");
+  const part = (k: "c" | "g") => (sel.value.startsWith(k + ":") ? sel.value.slice(2) : null);
+  return { el: sel, clusterId: () => part("c"), groupId: () => part("g") };
 }
 
-export function newSessionDialog(preset: { clusterId?: string | null; cwd?: string; kind?: "claude" | "shell" } = {}) {
-  const siblings = preset.clusterId ? store.sessionsIn(preset.clusterId) : [];
+export function newSessionDialog(preset: { clusterId?: string | null; groupId?: string | null; cwd?: string; kind?: "claude" | "shell" } = {}) {
+  const siblings = preset.clusterId ? store.sessionsIn(preset.clusterId) : preset.groupId ? store.sessionsInGroup(preset.groupId) : [];
   const name = h("input", { type: "text", placeholder: "e.g. builder, tester, api-refactor", spellcheck: false });
   const folder = folderInput(preset.cwd ?? siblings[0]?.cwd ?? "");
   const kind = select([["claude", "Claude Code"], ["shell", "Shell"]], preset.kind ?? "claude");
-  const cluster = clusterSelect(preset.clusterId ?? null);
+  const place = placeSelect(preset.clusterId ?? null, preset.groupId ?? null);
   const role = roleInput(null);
   const model = modelPicker(null);
   const effort = select(EFFORTS, "");
@@ -106,8 +115,8 @@ export function newSessionDialog(preset: { clusterId?: string | null; cwd?: stri
 
   const body = h("div", { class: "form" },
     h("div", { class: "grid2" }, field("Name", name), field("Type", kind)),
-    field("Folder", folder.el),
-    field("Cluster", cluster),
+    field("Folder", folder.el, "Tip: pick the exact subproject folder so Claude stays focused on it."),
+    field("Put in", place.el),
     claudeOnly,
     h("label", { class: "check" }, isolate, h("span", {}, "Isolate in a new git worktree", h("small", {}, "Own branch + checkout under .nebulon/worktrees — parallel sessions can't clobber each other's edits"))),
     h("label", { class: "check" }, start, h("span", {}, "Start now")));
@@ -116,13 +125,15 @@ export function newSessionDialog(preset: { clusterId?: string | null; cwd?: stri
     { label: "Cancel", onClick: (c) => c() },
     { label: "Create", kind: "primary", onClick: async (close) => {
       const s = await api.createSession({
-        name: name.value, cwd: folder.get(), clusterId: nn(cluster.value), kind: kind.value as "claude" | "shell",
+        name: name.value, cwd: folder.get(), clusterId: place.clusterId(), groupId: place.groupId(), kind: kind.value as "claude" | "shell",
         role: role.get(), model: model.get(), permissionMode: mode.get(), effort: nn(effort.value),
         initialPrompt: nn(prompt.value), shell: null, isolate: isolate.checked, start: start.checked,
       });
       close();
       await store.refresh();
-      store.setView(s.clusterId && store.ws.ui.view?.kind === "cluster" && store.ws.ui.view.id === s.clusterId ? store.ws.ui.view : { kind: "session", id: s.id });
+      const v = store.ws.ui.view;
+      const stays = (v?.kind === "cluster" && v.id === s.clusterId) || (v?.kind === "group" && v.id === store.groupOf(s));
+      store.setView(stays ? v : { kind: "session", id: s.id });
     } },
   ]);
 }
@@ -133,7 +144,7 @@ export function sessionSettingsDialog(id: string) {
   const r = store.snap.resolved[id];
   const name = h("input", { type: "text", value: s.name, spellcheck: false });
   const folder = folderInput(s.cwd);
-  const cluster = clusterSelect(s.clusterId);
+  const place = placeSelect(s.clusterId, s.groupId);
   const role = roleInput(s.role);
   const model = modelPicker(s.model, r?.model && !s.model ? `Inherit (${r.model} · ${r.modelSource})` : "Inherit");
   const effort = select(EFFORTS, s.effort ?? "");
@@ -145,7 +156,7 @@ export function sessionSettingsDialog(id: string) {
   const body = h("div", { class: "form" },
     field("Name", name),
     field("Folder", folder.el, s.worktree ? `Worktree on branch ${s.worktree.branch}` : undefined),
-    field("Cluster", cluster),
+    field("Put in", place.el),
     isClaude ? h("div", { class: "form" },
       h("div", { class: "grid3" }, field("Role", role.el), field("Model", model.el), field("Effort", effort)),
       field("Extra claude args", extra),
@@ -158,11 +169,13 @@ export function sessionSettingsDialog(id: string) {
     { label: "Cancel", onClick: (c) => c() },
     { label: "Save", kind: "primary", onClick: async (close) => {
       const spec: SessionSpec = {
-        ...s, name: name.value, cwd: folder.get() || s.cwd, clusterId: nn(cluster.value), role: role.get(), model: model.get(),
+        ...s, name: name.value, cwd: folder.get() || s.cwd, clusterId: place.clusterId(), role: role.get(), model: model.get(),
         effort: nn(effort.value), permissionMode: isClaude ? mode.get() : s.permissionMode, shell: nn(shell.value),
         extraArgs: extra.value.trim() ? extra.value.trim().split(/\s+/) : [], initialPrompt: nn(prompt.value),
       };
       const needsRestart = await api.updateSession(spec);
+      if (!spec.clusterId && place.groupId() !== (s.clusterId ? null : s.groupId)) await api.setSessionGroup(id, place.groupId(), null);
+      else if (!spec.clusterId && s.clusterId && !place.groupId()) await api.setSessionGroup(id, null, null);
       close();
       await store.refresh();
       if (needsRestart && (await confirmDialog("Restart to apply?", "Model, mode or folder changes apply on the next start. Restart now? The conversation is resumed.", "Restart"))) {

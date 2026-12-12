@@ -38,6 +38,7 @@ Running Claude Code in five terminal tabs works until it doesn't. You lose track
 
 Nebulon is a terminal multiplexer built for that workflow:
 
+- **Groups.** Named folders for your work: keep related sessions (and clusters) together under a task name, collapse them, and click a group to see all of its sessions side by side.
 - **Clusters.** Group sessions (builder + tester, architect + squad) into collapsible clusters. Watch a whole cluster side by side, or focus on one session. Names are yours and stay exactly as you typed them.
 - **Reboot-proof.** Clusters, names, folders, layout and scrollback survive a crash, a power loss or a reboot. Claude conversations resume through `claude --resume`. If a conversation can't be resumed, Nebulon starts a fresh one in the same tab and keeps the old history above it.
 - **Token saver.** Pick the model and effort per session, per cluster or **by role**. For example: `architect → opus/high`, `tester → haiku/low`. You can turn it on or off, edit every route, and each pane shows where its model came from (`haiku · role:tester`). Click a pane's model chip to switch it: the session restarts on the new model and resumes the same conversation. Change the default model from the status bar.

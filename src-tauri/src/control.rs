@@ -139,10 +139,13 @@ fn spawn(core: &Arc<Core>, req: &Value, caller: Option<&str>) -> Result<Value> {
         None => parent.and_then(|p| p.cluster_id.clone()),
     };
     let cwd = s(req, "cwd").map(String::from).or_else(|| parent.map(|p| p.cwd.clone())).unwrap_or_default();
+    // Without a cluster, a spawned peer lands in the caller's group.
+    let group_id = if cluster_id.is_none() { parent.and_then(|p| p.group_id.clone()) } else { None };
     let spec = core.create_session(NewSession {
         name: s(req, "name").unwrap_or("").to_string(),
         cwd,
         cluster_id,
+        group_id,
         kind: if s(req, "kind") == Some("shell") || s(req, "shellCmd").is_some() { SessionKind::Shell } else { SessionKind::Claude },
         role: s(req, "role").map(String::from),
         model: s(req, "model").map(String::from),

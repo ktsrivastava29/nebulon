@@ -1,6 +1,6 @@
 // Sidebar: collapsible clusters + ungrouped sessions, filter, inline rename,
 // drag & drop reordering, context menus, live status dots.
-import { api, Cluster, SessionSpec, Layout } from "./api";
+import { api, Cluster, Group, SessionSpec, Layout } from "./api";
 import { store } from "./state";
 import { h, contextMenu, MenuItem, toast, errMsg, confirmDialog, promptDialog } from "./ui";
 import { icon } from "./icons";
@@ -52,6 +52,20 @@ export function inlineRename(label: HTMLElement, current: string, commit: (v: st
 
 export const renameSession = (s: SessionSpec, v: string) => api.updateSession({ ...s, name: v }).then(() => store.refresh());
 export const renameCluster = (c: Cluster, v: string) => api.updateCluster({ ...c, name: v }).then(() => store.refresh());
+export const renameGroup = (g: Group, v: string) => api.updateGroup({ ...g, name: v }).then(() => store.refresh());
+
+/** "Move to" choices for a session: top level, any group, any cluster. */
+function moveTargets(s: SessionSpec): MenuItem[] {
+  const groups = store.ws.groups ?? [];
+  const here = (g: string | null) => !s.clusterId && (s.groupId ?? null) === g;
+  return [
+    { label: "Top level (no group or cluster)", icon: "x", disabled: here(null), onClick: () => run(api.setSessionGroup(s.id, null, null)) },
+    ...(groups.length ? [{ sep: true }] : []),
+    ...groups.map((g) => ({ label: g.name, icon: "folder", disabled: here(g.id), onClick: () => run(api.setSessionGroup(s.id, g.id, null)) })),
+    ...(store.ws.clusters.length ? [{ sep: true }] : []),
+    ...store.ws.clusters.map((c) => ({ label: c.name, icon: "cluster", hint: c.groupId ? store.group(c.groupId)?.name ?? "" : "", disabled: c.id === s.clusterId, onClick: () => run(api.moveSession(s.id, c.id, null)) })),
+  ];
+}
 
 export function sessionMenu(s: SessionSpec): MenuItem[] {
   const st = store.status(s.id);
@@ -74,10 +88,7 @@ export function sessionMenu(s: SessionSpec): MenuItem[] {
     { label: "Forward output to…", icon: "send", hint: pretty(comboFor("forward")), onClick: () => forwardDialog(s.id) },
     { label: "Open shell here", icon: "terminal", onClick: () => newSessionDialog({ clusterId: s.clusterId, cwd: s.cwd, kind: "shell" }) },
     { label: "Copy folder path", icon: "copy", onClick: () => navigator.clipboard.writeText(s.cwd) },
-    { label: "Move to cluster", icon: "cluster", submenu: [
-      { label: "— no cluster —", disabled: !s.clusterId, onClick: () => run(api.moveSession(s.id, null, null)) },
-      ...store.ws.clusters.map((c) => ({ label: c.name, disabled: c.id === s.clusterId, onClick: () => run(api.moveSession(s.id, c.id, null)) })),
-    ] },
+    { label: "Move to", icon: "folder", submenu: moveTargets(s) },
     { label: "Clear history", icon: "x", onClick: async () => { await api.clearHistory(s.id); clearTerm(s.id); } },
     { sep: true },
     { label: "Delete session…", icon: "trash", danger: true, onClick: async () => {
@@ -101,6 +112,15 @@ export function clusterMenu(c: Cluster): MenuItem[] {
       if (el) inlineRename(el, c.name, (v) => renameCluster(c, v));
     } },
     { label: "Layout", icon: "templates", submenu: (["columns", "rows", "grid"] as Layout[]).map((l) => ({ label: l[0].toUpperCase() + l.slice(1), hint: c.layout === l ? "✓" : "", onClick: () => setLayout(l) })) },
+    { label: "Move to group", icon: "folder", submenu: [
+      { label: "No group", disabled: !c.groupId, onClick: () => run(api.setClusterGroup(c.id, null)) },
+      ...(store.ws.groups ?? []).map((g) => ({ label: g.name, icon: "folder", disabled: c.groupId === g.id, onClick: () => run(api.setClusterGroup(c.id, g.id)) })),
+      { sep: true },
+      { label: "New group…", icon: "plus", onClick: async () => {
+        const name = await promptDialog("New group", "Group name", "");
+        if (name !== null) run(api.createGroup(name).then((g) => api.setClusterGroup(c.id, g.id)).then(() => store.refresh()));
+      } },
+    ] },
     { label: "Cluster settings…", icon: "settings", onClick: () => clusterSettingsDialog(c.id) },
     { sep: true },
     { label: "Start all", icon: "play", disabled: !sessions.length, onClick: () => sessions.forEach((s) => run(api.start(s.id))) },
@@ -121,9 +141,30 @@ export function clusterMenu(c: Cluster): MenuItem[] {
   ];
 }
 
-let dragging: { kind: "session" | "cluster"; id: string } | null = null;
+export function groupMenu(g: Group): MenuItem[] {
+  const all = store.sessionsInGroup(g.id);
+  const setLayout = (layout: Layout) => run(api.updateGroup({ ...g, layout }).then(() => store.refresh()));
+  return [
+    { label: "View all side by side", icon: "grid", disabled: !all.length, onClick: () => store.setView({ kind: "group", id: g.id }) },
+    { label: "New session here…", icon: "plus", onClick: () => newSessionDialog({ groupId: g.id }) },
+    { label: "New cluster here…", icon: "cluster", onClick: () => newClusterPrompt(g.id) },
+    { label: "Rename", icon: "sliders", onClick: () => {
+      const el = document.querySelector(`[data-gid="${g.id}"] .name`) as HTMLElement | null;
+      if (el) inlineRename(el, g.name, (v) => renameGroup(g, v));
+    } },
+    { label: "Layout", icon: "templates", submenu: (["columns", "rows", "grid"] as Layout[]).map((l) => ({ label: l[0].toUpperCase() + l.slice(1), hint: g.layout === l ? "✓" : "", onClick: () => setLayout(l) })) },
+    { sep: true },
+    { label: "Start all", icon: "play", disabled: !all.length, onClick: () => all.forEach((s) => run(api.start(s.id))) },
+    { label: "Stop all", icon: "stop", disabled: !all.length, onClick: () => all.forEach((s) => run(api.stop(s.id))) },
+    { sep: true },
+    { label: "Delete group (keep what's inside)", icon: "x", onClick: () => run(api.deleteGroup(g.id).then(() => store.refresh())) },
+  ];
+}
 
-function dropTarget(el: HTMLElement, onDrop: (d: { kind: "session" | "cluster"; id: string }) => void, accept: ("session" | "cluster")[] = ["session"]) {
+type Drag = { kind: "session" | "cluster" | "group"; id: string };
+let dragging: Drag | null = null;
+
+function dropTarget(el: HTMLElement, onDrop: (d: Drag) => void, accept: Drag["kind"][] = ["session"]) {
   el.addEventListener("dragover", (e) => { if (dragging && accept.includes(dragging.kind)) { e.preventDefault(); el.classList.add("drop"); } });
   el.addEventListener("dragleave", () => el.classList.remove("drop"));
   el.addEventListener("drop", (e) => { e.preventDefault(); el.classList.remove("drop"); if (dragging) onDrop(dragging); dragging = null; });
@@ -157,7 +198,10 @@ function sessionRow(s: SessionSpec): HTMLElement {
     s.worktree ? h("span", { class: "flag wt", title: `Isolated worktree · ${s.worktree.branch}` }, icon("branch", 13)) : null,
   );
   name.addEventListener("dblclick", (e) => { e.stopPropagation(); inlineRename(name, s.name, (val) => renameSession(s, val)); });
-  dropTarget(row, (d) => { if (d.kind === "session" && d.id !== s.id) run(api.moveSession(d.id, s.clusterId, s.id)); });
+  dropTarget(row, (d) => {
+    if (d.kind !== "session" || d.id === s.id) return;
+    run(s.clusterId ? api.moveSession(d.id, s.clusterId, s.id) : api.setSessionGroup(d.id, s.groupId ?? null, s.id));
+  });
   return row;
 }
 
@@ -198,24 +242,79 @@ function clusterBlock(c: Cluster): HTMLElement | null {
   name.addEventListener("dblclick", (e) => { e.stopPropagation(); inlineRename(name, c.name, (val) => renameCluster(c, val)); });
   dropTarget(head, (d) => {
     if (d.kind === "session") run(api.moveSession(d.id, c.id, null));
-    else if (d.id !== c.id) run(api.moveCluster(d.id, c.id));
+    else if (d.kind === "cluster" && d.id !== c.id) run(api.moveCluster(d.id, c.id).then(() => api.setClusterGroup(d.id, c.groupId ?? null)));
   }, ["session", "cluster"]);
   return h("div", { class: "cluster" }, head, collapsed ? null : h("div", { class: "children" }, ...sessions.map(sessionRow)));
 }
 
+function groupBlock(g: Group): HTMLElement | null {
+  const clusters = store.clustersIn(g.id).map(clusterBlock).filter(Boolean) as HTMLElement[];
+  const loose = store.looseIn(g.id).filter(matches);
+  const all = store.sessionsInGroup(g.id);
+  if (filter && !clusters.length && !loose.length && !g.name.toLowerCase().includes(filter)) return null;
+  let working = 0, waiting = 0, attention = 0;
+  for (const s of all) {
+    const st = store.status(s.id).status;
+    if (st === "working" || st === "starting") working++;
+    if (st === "waiting") waiting++;
+    if (store.attention.has(s.id)) attention++;
+  }
+  const v = store.ws.ui.view;
+  const active = v?.kind === "group" && v.id === g.id;
+  const collapsed = g.collapsed && !filter;
+  const name = h("span", { class: "name" }, g.name);
+  const toggle = () => run(api.updateGroup({ ...g, collapsed: !g.collapsed }).then(() => store.refresh()));
+  const head = h("div", {
+    class: `grow${active ? " active" : ""}`,
+    "data-gid": g.id,
+    draggable: true,
+    title: all.length ? "Click to see every session in this group side by side" : "Drag sessions or clusters here",
+    onClick: () => (all.length ? store.setView({ kind: "group", id: g.id }) : toggle()),
+    onContextmenu: (e: MouseEvent) => { e.preventDefault(); contextMenu(e.clientX, e.clientY, groupMenu(g)); },
+    onDragstart: (e: DragEvent) => { dragging = { kind: "group", id: g.id }; e.dataTransfer!.setData("text/plain", g.id); },
+    onDragend: () => { dragging = null; },
+  },
+    h("button", { class: `caret${collapsed ? " collapsed" : ""}`, title: collapsed ? "Expand" : "Collapse", onClick: (e: Event) => { e.stopPropagation(); toggle(); } }, icon("chevron", 13)),
+    h("span", { class: "gicon" }, icon("folder", 14)),
+    name,
+    h("span", { class: "counts" },
+      waiting ? h("span", { class: "badge waiting", title: "needs input" }, String(waiting)) : null,
+      working ? h("span", { class: "badge working", title: "working" }, String(working)) : null,
+      attention && collapsed ? h("span", { class: "badge attention", title: "updates" }, "•") : null,
+      h("span", { class: "count" }, String(all.length))),
+    h("button", { class: "icon-btn add", title: "New session in this group", onClick: (e: Event) => { e.stopPropagation(); newSessionDialog({ groupId: g.id }); } }, icon("plus", 14)),
+  );
+  name.addEventListener("dblclick", (e) => { e.stopPropagation(); inlineRename(name, g.name, (val) => renameGroup(g, val)); });
+  dropTarget(head, (d) => {
+    if (d.kind === "session") run(api.setSessionGroup(d.id, g.id, null));
+    else if (d.kind === "cluster") run(api.setClusterGroup(d.id, g.id));
+    else if (d.id !== g.id) run(api.moveGroup(d.id, g.id));
+  }, ["session", "cluster", "group"]);
+  const empty = !clusters.length && !loose.length;
+  return h("div", { class: "group" }, head, collapsed ? null : h("div", { class: "gchildren" },
+    ...clusters, ...loose.map(sessionRow),
+    empty ? h("p", { class: "hint" }, "Empty. Drag sessions or clusters here, or press +.") : null));
+}
+
 export function renderSidebar(root: HTMLElement) {
   const ws = store.ws;
-  const ungrouped = store.sessionsIn(null).filter(matches);
+  const ungrouped = store.looseIn(null).filter(matches);
   const ungHead = h("div", { class: "section-head" }, h("span", {}, "Sessions"),
     h("button", { class: "icon-btn add", title: "New session", onClick: () => newSessionDialog() }, icon("plus", 14)));
-  dropTarget(ungHead, (d) => run(api.moveSession(d.id, null, null)));
+  dropTarget(ungHead, (d) => run(api.setSessionGroup(d.id, null, null)));
+  const groupsHead = h("div", { class: "section-head" }, h("span", {}, "Groups"),
+    h("button", { class: "icon-btn add", title: "New group", onClick: () => newGroupPrompt() }, icon("plus", 14)));
+  const clustersHead = h("div", { class: "section-head" }, h("span", {}, "Clusters"),
+    h("button", { class: "icon-btn add", title: "New cluster", onClick: () => newClusterPrompt() }, icon("plus", 14)));
+  dropTarget(clustersHead, (d) => run(api.setClusterGroup(d.id, null)), ["cluster"]);
+  const groups = (ws.groups ?? []).map(groupBlock).filter(Boolean) as HTMLElement[];
   const prevTree = root.querySelector(".tree");
   const scroll = prevTree?.scrollTop ?? 0;
   const hadFocus = document.activeElement?.classList.contains("filter-input");
   const filterInput = h("input", { class: "filter-input", type: "text", placeholder: "Filter sessions", value: filter, spellcheck: false });
   filterInput.addEventListener("input", () => { filter = filterInput.value.trim().toLowerCase(); store.emit(); });
   filterInput.addEventListener("keydown", (e) => { if (e.key === "Escape") { filter = ""; filterInput.value = ""; store.emit(); } });
-  const clusters = ws.clusters.map(clusterBlock).filter(Boolean) as HTMLElement[];
+  const clusters = store.clustersIn(null).map(clusterBlock).filter(Boolean) as HTMLElement[];
   root.replaceChildren(
     h("header", { class: "brand" },
       h("span", { class: "logo" }), h("span", { class: "title" }, "Nebulon"),
@@ -224,13 +323,17 @@ export function renderSidebar(root: HTMLElement) {
       h("button", { class: "icon-btn", title: `Templates (${pretty(comboFor("templates"))})`, onClick: () => templatesDialog() }, icon("templates", 15)),
       h("button", { class: "icon-btn", title: `Settings (${pretty(comboFor("settings"))})`, onClick: () => settingsDialog() }, icon("settings", 15))),
     h("div", { class: "actions" },
-      h("button", { class: "btn primary", onClick: () => newSessionDialog(), title: pretty(comboFor("newSession")) }, icon("plus", 14), h("span", {}, "Session")),
-      h("button", { class: "btn", title: pretty(comboFor("newCluster")), onClick: () => newClusterPrompt() }, icon("cluster", 14), h("span", {}, "Cluster"))),
+      h("button", { class: "btn primary", onClick: () => newSessionDialog(), title: `New session (${pretty(comboFor("newSession"))})` }, icon("plus", 14), h("span", {}, "Session")),
+      h("button", { class: "btn", title: "New group: a named folder to keep related sessions and clusters together", onClick: () => newGroupPrompt() }, icon("folder", 14), h("span", {}, "Group")),
+      h("button", { class: "btn", title: `New cluster: sessions that run together, with shared model/mode (${pretty(comboFor("newCluster"))})`, onClick: () => newClusterPrompt() }, icon("cluster", 14), h("span", {}, "Cluster"))),
     ws.sessions.length > 4 ? h("div", { class: "filter" }, icon("search", 13), filterInput) : "",
     h("div", { class: "tree" },
-      h("div", { class: "section-head" }, h("span", {}, "Clusters")),
+      groupsHead,
+      ...groups,
+      !(ws.groups ?? []).length ? h("p", { class: "hint" }, "Groups are named folders for your work. Put sessions and clusters in one to find them fast.") : null,
+      clusters.length || !(ws.groups ?? []).length ? clustersHead : null,
       ...clusters,
-      ws.clusters.length === 0 ? h("p", { class: "hint" }, "Group related sessions (builder + tester…) into a cluster to watch them side by side.") : null,
+      ws.clusters.length === 0 ? h("p", { class: "hint" }, "Clusters run related sessions together (builder + tester…) with shared model and mode.") : null,
       ungHead,
       ...ungrouped.map(sessionRow),
       !ws.sessions.length ? h("p", { class: "hint" }, "No sessions yet.") : null),
@@ -241,9 +344,15 @@ export function renderSidebar(root: HTMLElement) {
   if (hadFocus) { filterInput.focus(); filterInput.setSelectionRange(filterInput.value.length, filterInput.value.length); }
 }
 
-export async function newClusterPrompt() {
+export async function newClusterPrompt(groupId: string | null = null) {
   const name = await promptDialog("New cluster", "Cluster name", "");
-  if (name !== null) run(api.createCluster(name).then(() => store.refresh()));
+  if (name === null) return;
+  run(api.createCluster(name).then((c) => (groupId ? api.setClusterGroup(c.id, groupId) : undefined)).then(() => store.refresh()));
+}
+
+export async function newGroupPrompt() {
+  const name = await promptDialog("New group", "Group name (e.g. a task or project)", "");
+  if (name !== null) run(api.createGroup(name).then(() => store.refresh()));
 }
 
 function legend() {

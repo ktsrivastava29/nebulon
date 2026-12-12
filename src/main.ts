@@ -120,8 +120,8 @@ async function boot() {
   };
   registerActions({
     palette: openPalette,
-    newSession: () => newSessionDialog({ clusterId: store.ws.ui.view?.kind === "cluster" ? store.ws.ui.view.id : null }),
-    newCluster: newClusterPrompt,
+    newSession: () => { const v = store.ws.ui.view; newSessionDialog({ clusterId: v?.kind === "cluster" ? v.id : null, groupId: v?.kind === "group" ? v.id : null }); },
+    newCluster: () => newClusterPrompt(),
     templates: templatesDialog,
     settings: () => settingsDialog(),
     toggleSidebar,
@@ -130,8 +130,10 @@ async function boot() {
     toggleClusterView: () => {
       const v = store.ws.ui.view;
       const cur = focusedId();
-      if (v?.kind === "cluster" && cur && store.session(cur)) store.setView({ kind: "session", id: cur });
-      else if (cur && store.session(cur)?.clusterId) store.setView({ kind: "cluster", id: store.session(cur)!.clusterId! });
+      const s = cur ? store.session(cur) : undefined;
+      if ((v?.kind === "cluster" || v?.kind === "group") && s) store.setView({ kind: "session", id: s.id });
+      else if (s?.clusterId) store.setView({ kind: "cluster", id: s.clusterId });
+      else if (s?.groupId) store.setView({ kind: "group", id: s.groupId });
     },
     forward: () => { const c = focusedId(); if (c) forwardDialog(c); },
     restartSession: () => { const c = focusedId(); if (c) api.restart(c, false).catch((e) => toast(errMsg(e), "error")); },
