@@ -490,3 +490,18 @@ button.chip.files:hover { color: var(--text); border-color: var(--border2); }
 .adopt-folder-head:hover { background: var(--panel2); }
 .adopt-folder-head .caret { flex: none; }
 [data-legend="off"] .legend-wrap:has(.sel-bar) { display: block; }
+
+/* Drag to delete */
+.trash-zone { display: none; align-items: center; justify-content: center; gap: 8px; margin: 6px 10px; height: 52px; border: 1.5px dashed color-mix(in srgb, var(--danger) 60%, transparent); border-radius: var(--radius); color: var(--danger); font-weight: 600; font-size: .92em; flex: none; }
+body.sb-dragging .trash-zone { display: flex; }
+.trash-zone.drop { background: color-mix(in srgb, var(--danger) 18%, transparent); border-style: solid; outline: none; }
+
+/* Update */
+.sb-update { color: var(--accent); font-weight: 600; }
+.sb-version { opacity: .7; }
+.update-notes { max-height: 42vh; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; background: var(--raise); }
+.update-notes h3 { font-size: 1em; margin: 6px 0 4px; }
+.update-notes h4 { font-size: .9em; margin: 8px 0 2px; color: var(--muted); }
+.update-notes p { margin: 3px 0; font-size: .92em; }
+.update-notes p.bullet { padding-left: 14px; position: relative; }
+.update-notes p.bullet::before { content: "•"; position: absolute; left: 2px; color: var(--accent); }

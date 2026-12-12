@@ -14,6 +14,7 @@ import { openPalette, registerActions, runAction } from "./palette";
 import { initChanges, render as renderChanges, toggleChanges } from "./changes";
 import { initNotes, toggleNotes } from "./notes";
 import { importConversations, watchOutside } from "./adopt";
+import { watchUpdates } from "./update";
 
 // Never open in-app popup windows; links go through api.openUrl instead.
 window.open = () => null;
@@ -83,6 +84,7 @@ async function boot() {
   store.on(render);
   initChanges(changes, () => refreshPaneChrome());
   watchOutside(() => render());
+  watchUpdates(() => render());
   initNotes(notesEl, () => { applySidebar(); renderStatusBar(statusbar); });
 
   // Notes panel resize (right edge, like Changes).

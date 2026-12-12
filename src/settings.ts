@@ -7,6 +7,7 @@ import { modelPicker } from "./models";
 import { skillsPanel } from "./skills";
 import { THEMES, applyAppearance, DEFAULT_APPEARANCE } from "./themes";
 import { configureTerminals } from "./terminals";
+import { checkForUpdates } from "./update";
 import { ACTIONS, ActionId, comboFor, comboFromEvent, pretty, setOverrides } from "./keys";
 
 const EFFORTS: [string, string][] = [["", "Inherit"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Extra high"], ["max", "Max"]];
@@ -176,7 +177,8 @@ export function settingsDialog(startTab = "general") {
 
   // ---- About
   const about = h("div", { class: "form" }, section("About",
-    h("p", {}, h("b", {}, `Nebulon ${p.version}`), ` · ${p.os}`),
+    h("p", {}, h("b", {}, `Nebulon ${p.version}`), ` · ${p.os} `,
+      h("button", { class: "btn small", type: "button", onClick: () => checkForUpdates() }, icon("update", 12), " Check for updates")),
     h("p", { class: "muted small" }, "Data folder: ", h("code", {}, p.dataDir)),
     p.logFile ? h("p", { class: "muted small" }, "Diagnostics log: ", h("code", {}, p.logFile), " ",
       h("button", { class: "btn small", type: "button", onClick: () => { navigator.clipboard.writeText(p.logFile!); toast("Path copied", "ok"); } }, icon("copy", 12), " Copy path")) : null,

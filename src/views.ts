@@ -3,6 +3,7 @@ import { api, SessionSpec } from "./api";
 import { changeCount, toggleChanges } from "./changes";
 import { toggleNotes } from "./notes";
 import { importConversations, importOutside, outsideCount } from "./adopt";
+import { pendingUpdate, showPendingUpdate, checkForUpdates } from "./update";
 import { store } from "./state";
 import { h, contextMenu, menuFrom, toast, errMsg, shortPath } from "./ui";
 import { icon } from "./icons";
@@ -218,7 +219,11 @@ export function renderStatusBar(root: HTMLElement) {
     h("button", { class: `sb-item sb-btn${store.ws.ui.notesOpen ? " on" : ""}`, title: `Notes: jot things down while you work (${pretty(comboFor("toggleNotes"))})`, onClick: () => toggleNotes() },
       icon("note", 12), "Notes"),
     h("span", { class: "sb-item sb-ts", title: "Token saver: role-based model routing" }, ts ? "Token saver on" : "Token saver off"),
-    h("span", { class: "sb-item sb-hint" }, h("kbd", {}, pretty(comboFor("palette"))), "Commands"));
+    h("span", { class: "sb-item sb-hint" }, h("kbd", {}, pretty(comboFor("palette"))), "Commands"),
+    pendingUpdate()
+      ? h("button", { class: "sb-item sb-btn sb-update", title: "A new version of Nebulon is out. Click to see what's new and update.", onClick: () => showPendingUpdate() },
+        icon("update", 12), `Update to ${pendingUpdate()!.latest}`)
+      : h("button", { class: "sb-item sb-btn sb-version", title: "Check for updates", onClick: () => checkForUpdates() }, `v${store.snap.platform.version}`));
 }
 
 export function viewKey(): string {

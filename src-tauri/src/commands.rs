@@ -328,3 +328,37 @@ pub async fn delete_template(core: C<'_>, id: String) -> Res<()> {
     core.delete_template(&id);
     Ok(())
 }
+
+// ---- updates
+
+#[tauri::command]
+pub async fn check_update() -> Res<crate::updater::UpdateInfo> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let exe = std::env::current_exe().map_err(|err| err.to_string())?;
+        crate::updater::check(&exe).map_err(e)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+/// Start the updater, then quit so it can replace this copy and start it again.
+#[tauri::command]
+pub async fn install_update(app: tauri::AppHandle, core: C<'_>, version: String) -> Res<()> {
+    let exe = std::env::current_exe().map_err(|err| err.to_string())?;
+    crate::updater::start_install(&exe, &core.data_dir, &version).map_err(e)?;
+    crate::diag::info(format!("updating to {version}; quitting"));
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        app.exit(0);
+    });
+    Ok(())
+}
+
+/// After an update restart: `(wanted version, finished, log file)`, once.
+#[tauri::command]
+pub async fn update_result(core: C<'_>) -> Res<Option<(String, bool, String)>> {
+    Ok(crate::updater::take_pending(&core.data_dir).map(|(wanted, log)| {
+        let ok = !crate::updater::is_newer(&wanted, env!("CARGO_PKG_VERSION"));
+        (wanted, ok, log)
+    }))
+}

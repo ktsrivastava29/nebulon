@@ -5,6 +5,7 @@ import { icon } from "./icons";
 import { ACTIONS, ActionId, comboFor, pretty } from "./keys";
 import { THEMES } from "./themes";
 import { api } from "./api";
+import { checkForUpdates } from "./update";
 
 type Item = { label: string; detail?: string; icon: string; hint?: string; run: () => unknown };
 
@@ -40,6 +41,7 @@ function items(): Item[] {
     if (id === "palette") continue;
     out.push({ label: ACTIONS[id].label, detail: "action", icon: "command", hint: pretty(comboFor(id)), run: () => runAction(id) });
   }
+  out.push({ label: "Check for updates", detail: "action", icon: "update", run: () => checkForUpdates() });
   for (const t of THEMES) {
     out.push({ label: `Theme: ${t.name}`, detail: "appearance", icon: "palette", run: () => {
       const s = structuredClone(store.ws.settings);

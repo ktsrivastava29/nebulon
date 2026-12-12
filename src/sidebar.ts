@@ -2,7 +2,7 @@
 // drag & drop reordering, context menus, live status dots.
 import { api, Cluster, Group, SessionSpec, Layout } from "./api";
 import { store } from "./state";
-import { h, contextMenu, MenuItem, toast, errMsg, confirmDialog, promptDialog } from "./ui";
+import { h, contextMenu, MenuItem, toast, errMsg, confirmDialog, promptDialog, modal } from "./ui";
 import { icon } from "./icons";
 import { newSessionDialog, sessionSettingsDialog, clusterSettingsDialog, forwardDialog, broadcastDialog, templatesDialog } from "./dialogs";
 import { importConversations } from "./adopt";
@@ -49,14 +49,15 @@ async function deleteSessions(ids: string[]) {
   const list = ids.map((id) => store.session(id)).filter(Boolean) as SessionSpec[];
   if (!list.length) return;
   const names = list.slice(0, 6).map((s) => `“${s.name}”`).join(", ") + (list.length > 6 ? ` and ${list.length - 6} more` : "");
-  if (!(await confirmDialog(`Delete ${list.length} sessions?`, `${names} will be stopped and their saved history removed. The Claude conversations themselves are kept by Claude Code.`, `Delete ${list.length}`, "danger"))) return;
+  const one = list.length === 1;
+  if (!(await confirmDialog(one ? "Delete session?" : `Delete ${list.length} sessions?`, `${names} will be stopped and ${one ? "its" : "their"} saved history removed. The Claude ${one ? "conversation itself is" : "conversations themselves are"} kept by Claude Code.`, one ? "Delete" : `Delete ${list.length}`, "danger"))) return;
   for (const s of list) {
     await run(api.deleteSession(s.id));
     disposeTerm(s.id);
   }
   selected.clear();
   await store.refresh();
-  toast(`Deleted ${list.length} sessions`, "ok");
+  toast(one ? `Deleted “${list[0].name}”` : `Deleted ${list.length} sessions`, "ok");
 }
 
 function multiMenu(ids: string[]): MenuItem[] {
@@ -200,9 +201,7 @@ export function clusterMenu(c: Cluster): MenuItem[] {
     { label: "Delete cluster (keep sessions)", icon: "x", onClick: () => run(api.deleteCluster(c.id, false).then(() => store.refresh())) },
     { label: "Delete cluster and its sessions…", icon: "trash", danger: true, disabled: !sessions.length, onClick: async () => {
       if (!(await confirmIfEnabled("Delete cluster and sessions?", `${sessions.length} session(s) will be stopped and their history removed.`, "Delete all"))) return;
-      await run(api.deleteCluster(c.id, true));
-      sessions.forEach((s) => disposeTerm(s.id));
-      await store.refresh();
+      await deleteClusterWithSessions(c);
     } },
   ];
 }
@@ -224,11 +223,72 @@ export function groupMenu(g: Group): MenuItem[] {
     { label: "Stop all", icon: "stop", disabled: !all.length, onClick: () => all.forEach((s) => run(api.stop(s.id))) },
     { sep: true },
     { label: "Delete group (keep what's inside)", icon: "x", onClick: () => run(api.deleteGroup(g.id).then(() => store.refresh())) },
+    { label: "Delete group and everything in it…", icon: "trash", danger: true, disabled: !all.length && !store.clustersIn(g.id).length, onClick: async () => {
+      const n = all.length, k = store.clustersIn(g.id).length;
+      if (!(await confirmDialog(`Delete “${g.name}” and everything in it?`, `${k ? `${k} cluster${k === 1 ? "" : "s"} and ` : ""}${n} session${n === 1 ? "" : "s"} will be stopped and their saved history removed. The Claude conversations themselves are kept by Claude Code.`, "Delete everything", "danger"))) return;
+      await deleteGroupWithContents(g);
+    } },
   ];
+}
+
+async function deleteClusterWithSessions(c: Cluster) {
+  const sessions = store.sessionsIn(c.id);
+  await run(api.deleteCluster(c.id, true));
+  sessions.forEach((s) => disposeTerm(s.id));
+  await store.refresh();
+}
+
+async function deleteGroupWithContents(g: Group) {
+  const sessions = store.sessionsInGroup(g.id);
+  for (const c of store.clustersIn(g.id)) await run(api.deleteCluster(c.id, true));
+  for (const s of store.looseIn(g.id)) await run(api.deleteSession(s.id));
+  await run(api.deleteGroup(g.id));
+  sessions.forEach((s) => disposeTerm(s.id));
+  await store.refresh();
+  toast(`Deleted “${g.name}”`, "ok");
+}
+
+/** Three-way question for dropping a cluster or group on the trash. */
+function askDelete(title: string, msg: string, keepLabel: string, allLabel: string, keep: () => Promise<unknown>, everything: () => Promise<unknown>, hasContent: boolean) {
+  modal(title, h("p", {}, msg), [
+    { label: "Cancel", onClick: (c) => c() },
+    { label: keepLabel, onClick: async (c) => { c(); await run(keep().then(() => store.refresh())); } },
+    ...(hasContent ? [{ label: allLabel, kind: "danger", onClick: async (c: () => void) => { c(); await everything(); } }] : []),
+  ]);
+}
+
+/** Something was dropped on the trash. */
+function trashDrop(d: Drag) {
+  if (d.kind === "session") return void deleteSessions(dragIds(d));
+  if (d.kind === "cluster") {
+    const c = store.cluster(d.id);
+    if (!c) return;
+    const n = store.sessionsIn(c.id).length;
+    return askDelete(`Delete cluster “${c.name}”?`, n ? `It has ${n} session${n === 1 ? "" : "s"}. Keep them (they move out of the cluster), or delete them too?` : "The cluster is empty.",
+      n ? "Delete cluster, keep sessions" : "Delete cluster", "Delete cluster and sessions", () => api.deleteCluster(c.id, false), () => deleteClusterWithSessions(c), n > 0);
+  }
+  const g = store.group(d.id);
+  if (!g) return;
+  const n = store.sessionsInGroup(g.id).length, k = store.clustersIn(g.id).length;
+  askDelete(`Delete group “${g.name}”?`, n || k ? `It holds ${k ? `${k} cluster${k === 1 ? "" : "s"} and ` : ""}${n} session${n === 1 ? "" : "s"}. Keep them (they move out of the group), or delete everything?` : "The group is empty.",
+    n || k ? "Delete group, keep contents" : "Delete group", "Delete everything", () => api.deleteGroup(g.id), () => deleteGroupWithContents(g), n + k > 0);
 }
 
 type Drag = { kind: "session" | "cluster" | "group"; id: string };
 let dragging: Drag | null = null;
+
+/** Dragging one of several selected sessions carries all of them. */
+const dragIds = (d: Drag) => (d.kind === "session" && selected.size > 1 && selected.has(d.id) ? [...selected] : [d.id]);
+async function moveEach(d: Drag, f: (id: string) => Promise<unknown>) {
+  const ids = dragIds(d);
+  for (const id of ids) await run(f(id));
+  if (ids.length > 1) clearSelection();
+}
+// While dragging, show the trash area and don't rebuild the sidebar (that would cancel the drag).
+document.addEventListener("dragstart", () => { if (dragging) document.body.classList.add("sb-dragging"); });
+const dragOver = () => { document.body.classList.remove("sb-dragging"); setTimeout(() => store.emit(), 0); };
+document.addEventListener("dragend", dragOver);
+document.addEventListener("drop", dragOver);
 
 function dropTarget(el: HTMLElement, onDrop: (d: Drag) => void, accept: Drag["kind"][] = ["session"]) {
   el.addEventListener("dragover", (e) => { if (dragging && accept.includes(dragging.kind)) { e.preventDefault(); el.classList.add("drop"); } });
@@ -280,7 +340,7 @@ function sessionRow(s: SessionSpec): HTMLElement {
   name.addEventListener("dblclick", (e) => { e.stopPropagation(); inlineRename(name, s.name, (val) => renameSession(s, val)); });
   dropTarget(row, (d) => {
     if (d.kind !== "session" || d.id === s.id) return;
-    run(s.clusterId ? api.moveSession(d.id, s.clusterId, s.id) : api.setSessionGroup(d.id, s.groupId ?? null, s.id));
+    void moveEach(d, (id) => (id === s.id ? Promise.resolve() : s.clusterId ? api.moveSession(id, s.clusterId, s.id) : api.setSessionGroup(id, s.groupId ?? null, s.id)));
   });
   return row;
 }
@@ -321,7 +381,7 @@ function clusterBlock(c: Cluster): HTMLElement | null {
   );
   name.addEventListener("dblclick", (e) => { e.stopPropagation(); inlineRename(name, c.name, (val) => renameCluster(c, val)); });
   dropTarget(head, (d) => {
-    if (d.kind === "session") run(api.moveSession(d.id, c.id, null));
+    if (d.kind === "session") void moveEach(d, (id) => api.moveSession(id, c.id, null));
     else if (d.kind === "cluster" && d.id !== c.id) run(api.moveCluster(d.id, c.id).then(() => api.setClusterGroup(d.id, c.groupId ?? null)));
   }, ["session", "cluster"]);
   return h("div", { class: "cluster" }, head, collapsed ? null : h("div", { class: "children" }, ...sessions.map(sessionRow)));
@@ -366,7 +426,7 @@ function groupBlock(g: Group): HTMLElement | null {
   );
   name.addEventListener("dblclick", (e) => { e.stopPropagation(); inlineRename(name, g.name, (val) => renameGroup(g, val)); });
   dropTarget(head, (d) => {
-    if (d.kind === "session") run(api.setSessionGroup(d.id, g.id, null));
+    if (d.kind === "session") void moveEach(d, (id) => api.setSessionGroup(id, g.id, null));
     else if (d.kind === "cluster") run(api.setClusterGroup(d.id, g.id));
     else if (d.id !== g.id) run(api.moveGroup(d.id, g.id));
   }, ["session", "cluster", "group"]);
@@ -387,7 +447,9 @@ export function renderSidebar(root: HTMLElement) {
   const ungrouped = store.looseIn(null).filter(matches);
   const ungHead = h("div", { class: "section-head" }, h("span", {}, "Sessions"),
     h("button", { class: "icon-btn add", title: "New session", onClick: () => newSessionDialog() }, icon("plus", 14)));
-  dropTarget(ungHead, (d) => run(api.setSessionGroup(d.id, null, null)));
+  dropTarget(ungHead, (d) => void moveEach(d, (id) => api.setSessionGroup(id, null, null)));
+  const trash = h("div", { class: "trash-zone" }, icon("trash", 16), h("span", {}, "Drop here to delete"));
+  dropTarget(trash, trashDrop, ["session", "cluster", "group"]);
   const groupsHead = h("div", { class: "section-head" }, h("span", {}, "Groups"),
     h("button", { class: "icon-btn add", title: "New group", onClick: () => newGroupPrompt() }, icon("plus", 14)));
   const clustersHead = h("div", { class: "section-head" }, h("span", {}, "Clusters"),
@@ -424,8 +486,10 @@ export function renderSidebar(root: HTMLElement) {
       ungHead,
       ...ungrouped.map(sessionRow),
       !ws.sessions.length ? h("p", { class: "hint" }, "No sessions yet.") : null),
+    trash,
     h("footer", { class: "legend-wrap" }, selBar ?? legend()),
   );
+  if (dragging) return;
   // Skip the swap when nothing changed (keeps hover, open menus, rename inputs).
   if (next.innerHTML === lastSidebar && root.childElementCount) return;
   if (root.querySelector(".inline-rename:focus")) return;

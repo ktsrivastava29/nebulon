@@ -145,6 +145,8 @@ export interface NewSession {
   resumeId?: string | null;
 }
 
+export interface UpdateInfo { current: string; latest: string; available: boolean; notes: string; url: string; canInstall: boolean }
+
 export const api = {
   snapshot: () => invoke<Snapshot>("get_snapshot"),
   createCluster: (name: string) => invoke<Cluster>("create_cluster", { name }),
@@ -205,6 +207,9 @@ export const api = {
   applyTemplate: (id: string, base: string, clusterName: string | null) => invoke<Cluster>("apply_template", { id, base, clusterName }),
   saveTemplate: (clusterId: string, name: string) => invoke<Template>("save_template", { clusterId, name }),
   deleteTemplate: (id: string) => invoke<void>("delete_template", { id }),
+  checkUpdate: () => invoke<UpdateInfo>("check_update"),
+  installUpdate: (version: string) => invoke<void>("install_update", { version }),
+  updateResult: () => invoke<[string, boolean, string] | null>("update_result"),
   onStatus: (cb: (id: string, info: StatusInfo) => void) =>
     listen<{ id: string; info: StatusInfo }>("session-status", (e) => cb(e.payload.id, e.payload.info)),
   onWorkspaceChanged: (cb: () => void) => listen("workspace-changed", () => cb()),

@@ -96,6 +96,8 @@ Or download the installer for your platform from **[Releases](../../releases)**:
 
 </details>
 
+**Updating:** Nebulon checks GitHub for a new version when it starts and twice a day (one request to GitHub's public API, nothing else is sent). When there is one, the status bar shows *Update to x.y.z*; click it to see what's new and update. Nebulon closes, installs the new version with the same checksum-verified installer, and opens again with your sessions. You can also check any time from the version number in the status bar, *Settings → About*, or the command palette. Copies installed from a `.deb`, `.rpm` or `.msi` get a link to the download page instead.
+
 **Requirement:** [Claude Code](https://docs.anthropic.com/en/docs/claude-code) on your `PATH`, or its full path set in *Settings → Claude command*. Nebulon reads your login shell's `PATH`, so a `claude` installed with npm, Homebrew or the native installer is found even when you launch Nebulon from the Dock or Start menu.
 
 ### Build from source

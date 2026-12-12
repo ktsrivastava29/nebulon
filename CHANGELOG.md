@@ -4,6 +4,17 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.1.7] - 2026-12-13
+
+### Added
+- Update from inside the app. Nebulon checks GitHub for a newer version at start and twice a day; the status bar then shows "Update to x.y.z". Clicking it shows what's new and, if you agree, Nebulon closes, installs the new version (same checksum-verified installer as the install command, pinned to that version) and opens again with your sessions. Check by hand from the version number in the status bar, Settings → About, or the command palette. Copies not installed by the installer get the download page instead.
+- Drag sessions, clusters and groups onto the trash area that appears at the bottom of the sidebar while dragging to delete them. For clusters and groups you choose whether to keep what's inside.
+- Dragging one of several selected sessions moves all of them.
+- "Delete group and everything in it…" in the group menu.
+
+### Fixed
+- Dragging in the sidebar did nothing on Windows: the window took every drag for file drops. Moving sessions and clusters by dragging now works there too.
+
 ## [0.1.6] - 2026-12-13
 
 ### Added

@@ -27,6 +27,7 @@ pub mod scrollback;
 pub mod skills;
 pub mod store;
 pub mod templates;
+pub mod updater;
 
 use crate::core::{Core, CoreEvent, EventSink};
 use std::path::PathBuf;
@@ -136,6 +137,9 @@ pub fn run() {
             commands::apply_template,
             commands::save_template,
             commands::delete_template,
+            commands::check_update,
+            commands::install_update,
+            commands::update_result,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Nebulon");
