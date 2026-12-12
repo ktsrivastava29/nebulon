@@ -210,6 +210,7 @@ impl Core {
     pub fn with_env(data_dir: PathBuf, sink: Arc<dyn EventSink>, env: EnvInfo) -> Result<Arc<Self>> {
         let store = Store::new(&data_dir)?;
         let (ws, load_source) = store.load();
+        crate::skills::clean_import_tmp(&data_dir);
         let hooks_file = data_dir.join("claude-hooks.json");
         let hooks = serde_json::to_vec_pretty(&claude::hooks_settings_json(&env.exe))?;
         crate::store::write_atomic(&hooks_file, &hooks)?;

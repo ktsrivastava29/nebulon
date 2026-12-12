@@ -20,6 +20,7 @@ pub mod control;
 pub mod core;
 pub mod diag;
 pub mod model;
+pub mod notes;
 pub mod platform;
 pub mod scrollback;
 pub mod skills;
@@ -97,6 +98,14 @@ pub fn run() {
             commands::save_skill,
             commands::delete_skill,
             commands::import_skill,
+            commands::scan_skill_source,
+            commands::finish_skill_import,
+            commands::list_notes,
+            commands::read_note,
+            commands::save_note,
+            commands::delete_note,
+            commands::pin_note,
+            commands::open_notes_folder,
             commands::open_skills_folder,
             commands::create_group,
             commands::update_group,

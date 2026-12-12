@@ -4,7 +4,7 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api, SkillDoc, SkillInfo } from "./api";
 import { store } from "./state";
-import { h, modal, field, toast, errMsg, confirmDialog } from "./ui";
+import { h, modal, field, toast, errMsg, confirmDialog, menuFrom } from "./ui";
 import { icon } from "./icons";
 
 const NAME_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -80,6 +80,95 @@ async function importFrom(path: string, render: () => void) {
   offerReload();
 }
 
+// ---- Import from a folder (one skill or many), a .zip, a .md file or a GitHub link
+
+/** Ask for a GitHub link. */
+function linkDialog(): Promise<string | null> {
+  return new Promise((res) => {
+    let done = false;
+    const input = h("input", { type: "text", placeholder: "https://github.com/owner/repo", spellcheck: false });
+    const go = () => { const v = input.value.trim(); if (!v) { input.focus(); return; } done = true; res(v); m.close(); };
+    const m = modal("Import skills from a link", h("div", { class: "form" },
+      field("GitHub link", input, "A repository, or a folder inside one (…/tree/main/skills/pdf). Needs git installed."),
+      h("small", { class: "muted" }, "Nebulon downloads it, shows the skills it finds, and imports only the ones you pick.")), [
+      { label: "Cancel", onClick: (c) => { done = true; res(null); c(); } },
+      { label: "Find skills", kind: "primary", onClick: () => go() },
+    ]);
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+    const obs = new MutationObserver(() => { if (!m.el.isConnected) { obs.disconnect(); if (!done) res(null); } });
+    obs.observe(document.body, { childList: true });
+  });
+}
+
+/** Scan a source, let the user pick skills, import them. */
+async function importSource(source: string, render: () => void) {
+  const busy = toast(/^https?:/i.test(source) ? "Downloading and looking for skills…" : "Looking for skills…", "info", 60000);
+  let scan;
+  try { scan = await api.scanSkillSource(source); }
+  catch (e) { busy.remove(); toast(errMsg(e), "error", 8000); return; }
+  busy.remove();
+  const temp = scan.temp;
+  const cleanup = () => { if (temp) api.finishSkillImport(temp).catch(() => {}); };
+
+  const boxes = scan.skills.map((s) => ({ s, box: h("input", { type: "checkbox", checked: !s.exists }) as HTMLInputElement }));
+  const replaceAll = h("input", { type: "checkbox" }) as HTMLInputElement;
+  const count = h("span", { class: "muted small" });
+  const sync = () => { const n = boxes.filter((b) => b.box.checked).length; count.textContent = `${n} of ${boxes.length} selected`; };
+  boxes.forEach((b) => b.box.addEventListener("change", sync));
+  sync();
+  const all = (v: boolean) => { boxes.forEach((b) => (b.box.checked = v)); sync(); };
+  const anyExisting = scan.skills.some((s) => s.exists);
+  let done = false;
+  const m = modal(`Import skills (${scan.skills.length} found)`, h("div", { class: "form" },
+    h("div", { class: "row" }, count, h("span", { class: "spacer" }),
+      h("button", { class: "btn small", type: "button", onClick: () => all(true) }, "Select all"),
+      h("button", { class: "btn small", type: "button", onClick: () => all(false) }, "None")),
+    h("div", { class: "skill-pick" }, ...boxes.map(({ s, box }) => h("label", { class: "skill-pick-row" }, box,
+      h("div", { class: "skill-main" },
+        h("div", { class: "skill-name" }, h("code", {}, `/nebulon:${s.name}`), s.exists ? h("span", { class: "chip conflict" }, "already shared") : null, h("span", { class: "muted small" }, s.rel)),
+        h("div", { class: "skill-desc muted" }, s.description || "No description"))))),
+    anyExisting ? h("label", { class: "check" }, replaceAll, h("span", {}, "Replace skills that already exist", h("small", {}, "Otherwise those are skipped."))) : null,
+    h("small", { class: "muted" }, "⚠ Only import skills from sources you trust: a skill can tell Claude to run the scripts that come with it.")), [
+    { label: "Cancel", onClick: (c) => c() },
+    { label: "Import", kind: "primary", onClick: async (close) => {
+      const picked = boxes.filter((b) => b.box.checked).map((b) => b.s);
+      if (!picked.length) { toast("Select at least one skill", "warn"); return; }
+      let ok = 0, skipped = 0;
+      const failed: string[] = [];
+      for (const s of picked) {
+        try { await api.importSkill(s.path, s.exists ? replaceAll.checked : false); ok++; }
+        catch (e) { const msg = errMsg(e); if (/EXISTS:/.test(msg)) skipped++; else failed.push(`${s.name}: ${msg}`); }
+      }
+      done = true;
+      close();
+      cleanup();
+      render();
+      if (failed.length) toast(`Imported ${ok}. Failed: ${failed.join("; ")}`, "error", 9000);
+      else toast(`Imported ${ok} skill${ok === 1 ? "" : "s"}${skipped ? `, skipped ${skipped} that already exist` : ""}`, "ok");
+      if (ok) offerReload();
+    } },
+  ], { wide: true });
+  const obs = new MutationObserver(() => { if (!m.el.isConnected) { obs.disconnect(); if (!done) cleanup(); } });
+  obs.observe(document.body, { childList: true });
+}
+
+function importMenu(e: MouseEvent, render: () => void) {
+  menuFrom(e, [
+    { label: "Folder…", icon: "folder", hint: "one skill or many", onClick: async () => {
+      const dir = await openDialog({ directory: true, title: "Choose a skill folder, or a folder containing skills" });
+      if (typeof dir === "string") importSource(dir, render);
+    } },
+    { label: "File (.zip or .md)…", icon: "files", onClick: async () => {
+      const file = await openDialog({ multiple: false, title: "Choose a .zip of skills, or a SKILL.md / .md file", filters: [{ name: "Skills", extensions: ["zip", "md"] }] });
+      if (typeof file === "string") importSource(file, render);
+    } },
+    { label: "GitHub link…", icon: "branch", onClick: async () => {
+      const url = await linkDialog();
+      if (url) importSource(url, render);
+    } },
+  ]);
+}
+
 /** The Skills tab. `enabled` is the Settings checkbox for sharedSkills. */
 export function skillsPanel(enabled: HTMLElement): HTMLElement {
   const list = h("div", { class: "skill-list" });
@@ -122,10 +211,7 @@ export function skillsPanel(enabled: HTMLElement): HTMLElement {
       h("small", { class: "muted" }, "Every Claude session Nebulon starts gets these skills, whichever account, Claude folder or project it uses. Type ", h("code", {}, "/nebulon:name"), " in a session, or let Claude pick a skill when its description fits. Changes reach a session when it starts or restarts."),
       h("div", { class: "row" },
         h("button", { class: "btn small primary", type: "button", onClick: async () => { if (await skillEditor()) render(); } }, icon("plus", 13), " New skill"),
-        h("button", { class: "btn small", type: "button", onClick: async () => {
-          const dir = await openDialog({ directory: true, title: "Choose a skill folder (it contains SKILL.md)" });
-          if (typeof dir === "string") await importFrom(dir, render).catch((e) => toast(errMsg(e), "error", 7000));
-        } }, icon("folder", 13), " Import folder…"),
+        h("button", { class: "btn small", type: "button", onClick: (e: MouseEvent) => importMenu(e, render) }, icon("folder", 13), " Import…", icon("chevron", 12)),
         h("button", { class: "btn small", type: "button", onClick: () => api.openSkillsFolder().catch((e) => toast(errMsg(e), "error")) }, "Open folder")),
       list),
     personalSec);

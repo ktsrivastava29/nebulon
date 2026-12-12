@@ -1,6 +1,7 @@
 // Main area: a single session, or every session of a cluster side by side.
 import { api, SessionSpec } from "./api";
 import { changeCount, toggleChanges } from "./changes";
+import { toggleNotes } from "./notes";
 import { store } from "./state";
 import { h, contextMenu, menuFrom, toast, errMsg, shortPath } from "./ui";
 import { icon } from "./icons";
@@ -210,6 +211,8 @@ export function renderStatusBar(root: HTMLElement) {
       icon("bolt", 12), `Default: ${modelLabel(store.ws.settings.defaults.model)}`),
     h("button", { class: `sb-item sb-btn${store.ws.ui.changesOpen ? " on" : ""}`, title: `Show which files sessions are changing (${pretty(comboFor("toggleChanges"))})`, onClick: () => toggleChanges() },
       icon("files", 12), "Changes"),
+    h("button", { class: `sb-item sb-btn${store.ws.ui.notesOpen ? " on" : ""}`, title: `Notes: jot things down while you work (${pretty(comboFor("toggleNotes"))})`, onClick: () => toggleNotes() },
+      icon("note", 12), "Notes"),
     h("span", { class: "sb-item sb-ts", title: "Token saver: role-based model routing" }, ts ? "Token saver on" : "Token saver off"),
     h("span", { class: "sb-item sb-hint" }, h("kbd", {}, pretty(comboFor("palette"))), "Commands"));
 }

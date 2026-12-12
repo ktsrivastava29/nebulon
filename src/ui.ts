@@ -21,13 +21,14 @@ export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = 
   return el;
 }
 
-export function toast(msg: string, kind: "info" | "error" | "warn" | "ok" = "info", ms = 4200) {
+export function toast(msg: string, kind: "info" | "error" | "warn" | "ok" = "info", ms = 4200): HTMLElement {
   let root = document.getElementById("toasts");
   if (!root) document.body.append((root = h("div", { id: "toasts" })));
   const t = h("div", { class: `toast ${kind}` }, msg);
   root.append(t);
   setTimeout(() => t.classList.add("out"), ms);
   setTimeout(() => t.remove(), ms + 400);
+  return t;
 }
 
 export function errMsg(e: unknown): string {

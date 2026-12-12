@@ -12,6 +12,7 @@ import { applyAppearance, DEFAULT_APPEARANCE } from "./themes";
 import { actionFor, setOverrides } from "./keys";
 import { openPalette, registerActions, runAction } from "./palette";
 import { initChanges, render as renderChanges, toggleChanges } from "./changes";
+import { initNotes, toggleNotes } from "./notes";
 
 // Never open in-app popup windows; links go through api.openUrl instead.
 window.open = () => null;
@@ -31,7 +32,9 @@ async function boot() {
   const statusbar = h("footer", { id: "statusbar" });
   const changesResizer = h("div", { id: "changes-resizer", title: "Drag to resize" });
   const changes = h("aside", { id: "changes" });
-  const shell = h("div", { id: "shell" }, sidebar, resizer, main, changesResizer, changes);
+  const notesResizer = h("div", { id: "notes-resizer", title: "Drag to resize" });
+  const notesEl = h("aside", { id: "notes" });
+  const shell = h("div", { id: "shell" }, sidebar, resizer, main, changesResizer, changes, notesResizer, notesEl);
   app.replaceChildren(shell, statusbar);
 
   const appearance = () => ({ ...DEFAULT_APPEARANCE, ...(store.ws.settings.appearance ?? {}) });
@@ -50,6 +53,8 @@ async function boot() {
     app.classList.toggle("sidebar-hidden", ui.sidebarHidden);
     app.classList.toggle("changes-open", !!ui.changesOpen);
     changes.style.width = `${ui.changesWidth ?? 340}px`;
+    app.classList.toggle("notes-open", !!ui.notesOpen);
+    notesEl.style.width = `${ui.notesWidth ?? 320}px`;
   };
 
   let lastKey = "";
@@ -76,6 +81,24 @@ async function boot() {
   };
   store.on(render);
   initChanges(changes, () => refreshPaneChrome());
+  initNotes(notesEl, () => { applySidebar(); renderStatusBar(statusbar); });
+
+  // Notes panel resize (right edge, like Changes).
+  notesResizer.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    const startX = e.clientX, startW = store.ws.ui.notesWidth ?? 320;
+    const move = (ev: MouseEvent) => {
+      store.ws.ui.notesWidth = Math.max(220, Math.min(720, startW - (ev.clientX - startX)));
+      applySidebar();
+    };
+    const up = () => {
+      document.removeEventListener("mousemove", move);
+      document.removeEventListener("mouseup", up);
+      store.saveUi();
+    };
+    document.addEventListener("mousemove", move);
+    document.addEventListener("mouseup", up);
+  });
 
   // Changes panel resize (it sits on the right edge).
   changesResizer.addEventListener("mousedown", (e) => {
@@ -154,6 +177,7 @@ async function boot() {
     settings: () => settingsDialog(),
     toggleSidebar,
     toggleChanges: () => toggleChanges(),
+    toggleNotes: () => toggleNotes(),
     nextSession: () => cycle(1),
     prevSession: () => cycle(-1),
     toggleClusterView: () => {

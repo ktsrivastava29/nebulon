@@ -11,6 +11,7 @@ export const ACTIONS = {
   settings: { label: "Settings", combo: "Mod+," },
   toggleSidebar: { label: "Toggle sidebar", combo: "Mod+Shift+B" },
   toggleChanges: { label: "Show file changes", combo: "Mod+Shift+E" },
+  toggleNotes: { label: "Show notes", combo: "Mod+Shift+O" },
   nextSession: { label: "Next session", combo: "Mod+Shift+ArrowDown" },
   prevSession: { label: "Previous session", combo: "Mod+Shift+ArrowUp" },
   toggleClusterView: { label: "Toggle cluster / focus view", combo: "Mod+Shift+L" },

@@ -362,6 +362,275 @@ pub fn import(data_dir: &Path, src: &Path, replace: bool) -> Result<SkillInfo> {
     info(&dest).ok_or_else(|| anyhow!("imported, but SKILL.md could not be read"))
 }
 
+// ---------------------------------------------------------------- import sources
+
+/// A skill found in an import source, before it is copied in.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct FoundSkill {
+    /// Name it will get in the shared skills.
+    pub name: String,
+    pub description: String,
+    /// Folder holding its SKILL.md (inside the source or a temp copy).
+    pub path: String,
+    /// Path shown to the user, relative to the source.
+    pub rel: String,
+    /// A shared skill with this name already exists.
+    pub exists: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportScan {
+    pub skills: Vec<FoundSkill>,
+    /// Temporary folder to delete afterwards (zip / download), if any.
+    pub temp: Option<String>,
+}
+
+const MAX_FOUND: usize = 200;
+const MAX_ZIP_ENTRIES: usize = 5000;
+const MAX_ZIP_BYTES: u64 = 200 * 1024 * 1024;
+const SKIP_DIRS: [&str; 6] = [".git", "node_modules", "target", ".venv", "__pycache__", "dist"];
+
+fn import_tmp(data_dir: &Path) -> PathBuf {
+    data_dir.join("import-tmp")
+}
+
+/// Remove temp folders left by an interrupted import.
+pub fn clean_import_tmp(data_dir: &Path) {
+    let _ = fs::remove_dir_all(import_tmp(data_dir));
+}
+
+/// Every folder under `base` that holds a SKILL.md (not descending into skills).
+fn find_skills(base: &Path) -> Vec<PathBuf> {
+    let mut out = vec![];
+    let mut stack = vec![(base.to_path_buf(), 0usize)];
+    while let Some((dir, depth)) = stack.pop() {
+        if out.len() >= MAX_FOUND {
+            break;
+        }
+        if dir.join("SKILL.md").is_file() {
+            out.push(dir);
+            continue;
+        }
+        if depth >= 6 {
+            continue;
+        }
+        let Ok(rd) = fs::read_dir(&dir) else { continue };
+        let mut subs: Vec<PathBuf> = rd
+            .flatten()
+            .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+            .filter(|e| !SKIP_DIRS.contains(&e.file_name().to_string_lossy().as_ref()))
+            .map(|e| e.path())
+            .collect();
+        subs.sort();
+        subs.reverse();
+        stack.extend(subs.into_iter().map(|p| (p, depth + 1)));
+    }
+    out.sort();
+    out
+}
+
+fn describe(data_dir: &Path, base: &Path, dirs: Vec<PathBuf>) -> Vec<FoundSkill> {
+    let existing: Vec<String> = list(data_dir).into_iter().map(|s| s.name).collect();
+    dirs.into_iter()
+        .filter_map(|d| {
+            let doc = parse(&fs::read_to_string(d.join("SKILL.md")).ok()?);
+            let folder = d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = if valid_name(&doc.name) { doc.name.clone() } else { slug(if doc.name.is_empty() { &folder } else { &doc.name }) };
+            if name.is_empty() {
+                return None;
+            }
+            let rel = d.strip_prefix(base).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_default();
+            Some(FoundSkill {
+                exists: existing.contains(&name),
+                name,
+                description: doc.description,
+                path: d.to_string_lossy().into_owned(),
+                rel: if rel.is_empty() { folder } else { rel },
+            })
+        })
+        .collect()
+}
+
+/// Unpack a zip into `dest`, refusing paths that escape it and capping size.
+fn unzip(file: &Path, dest: &Path) -> Result<()> {
+    let f = fs::File::open(file).with_context(|| format!("open {}", file.display()))?;
+    let mut zip = zip::ZipArchive::new(f).map_err(|e| anyhow!("not a valid zip file: {e}"))?;
+    if zip.len() > MAX_ZIP_ENTRIES {
+        bail!("zip has too many files (max {MAX_ZIP_ENTRIES})");
+    }
+    let mut total = 0u64;
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i)?;
+        let Some(rel) = entry.enclosed_name() else { continue }; // "../" or absolute: skip
+        if entry.is_symlink() {
+            continue;
+        }
+        let out = dest.join(rel);
+        if entry.is_dir() {
+            fs::create_dir_all(&out)?;
+            continue;
+        }
+        total += entry.size();
+        if total > MAX_ZIP_BYTES {
+            bail!("zip is too large when unpacked (max {} MB)", MAX_ZIP_BYTES / 1024 / 1024);
+        }
+        if let Some(parent) = out.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let mut w = fs::File::create(&out)?;
+        // Read at most the declared size + 1 so a lying header can't blow past the cap.
+        let declared = entry.size();
+        let copied = std::io::copy(&mut std::io::Read::take(&mut entry, declared + 1), &mut w)?;
+        if copied > declared {
+            bail!("zip entry is larger than it claims");
+        }
+    }
+    Ok(())
+}
+
+/// A GitHub (or other https git) link: clone URL, branch and sub-folder.
+pub fn parse_git_url(url: &str) -> Result<(String, Option<String>, String)> {
+    let url = url.trim();
+    let lower = url.to_ascii_lowercase();
+    if !lower.starts_with("https://") || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        bail!("use an https:// link, e.g. https://github.com/owner/repo");
+    }
+    let rest = &url["https://".len()..];
+    let mut parts: Vec<&str> = rest.trim_end_matches('/').split('/').collect();
+    let host = parts.remove(0).to_ascii_lowercase();
+    if parts.len() < 2 || parts.iter().any(|p| p.starts_with('-') || *p == "..") {
+        bail!("that doesn't look like a repository link");
+    }
+    let owner = parts[0];
+    let repo = parts[1].trim_end_matches(".git");
+    let clone = format!("https://{host}/{owner}/{repo}.git");
+    // github.com/o/r/tree/<branch>/<path>  or  /blob/<branch>/<path>/SKILL.md
+    if parts.len() >= 4 && (parts[2] == "tree" || parts[2] == "blob") {
+        let branch = parts[3].to_string();
+        let mut sub: Vec<&str> = parts[4..].to_vec();
+        if parts[2] == "blob" && sub.last().map(|l| l.eq_ignore_ascii_case("SKILL.md")).unwrap_or(false) {
+            sub.pop();
+        }
+        if branch.starts_with('-') {
+            bail!("bad branch name");
+        }
+        return Ok((clone, Some(branch), sub.join("/")));
+    }
+    Ok((clone, None, String::new()))
+}
+
+/// Run git clone with a timeout; never prompts, never runs submodules.
+fn git_clone(url: &str, branch: Option<&str>, dest: &Path) -> Result<()> {
+    use std::process::{Command, Stdio};
+    let mut cmd = Command::new("git");
+    cmd.args(["-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=", "clone", "--depth", "1", "--single-branch", "--no-recurse-submodules", "--quiet"]);
+    if let Some(b) = branch {
+        cmd.args(["--branch", b]);
+    }
+    cmd.arg("--").arg(url).arg(dest)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GIT_LFS_SKIP_SMUDGE", "1")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let mut child = cmd.spawn().map_err(|e| anyhow!("git is needed to import from a link: {e}"))?;
+    let start = std::time::Instant::now();
+    loop {
+        if let Some(status) = child.try_wait()? {
+            if status.success() {
+                return Ok(());
+            }
+            let mut err = String::new();
+            if let Some(mut e) = child.stderr.take() {
+                use std::io::Read;
+                let _ = e.read_to_string(&mut err);
+            }
+            let msg = err.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("").to_string();
+            bail!("download failed{}", if msg.is_empty() { String::new() } else { format!(": {msg}") });
+        }
+        if start.elapsed() > std::time::Duration::from_secs(180) {
+            let _ = child.kill();
+            bail!("download took too long (over 3 minutes)");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(150));
+    }
+}
+
+/// Look for skills in a folder, a .zip, a SKILL.md file or an https git link.
+pub fn scan_source(data_dir: &Path, source: &str) -> Result<ImportScan> {
+    let source = source.trim();
+    let is_url = source.to_ascii_lowercase().starts_with("https://") || source.to_ascii_lowercase().starts_with("http://");
+    let p = Path::new(source);
+    let mut temp: Option<PathBuf> = None;
+    let make_temp = || -> Result<PathBuf> {
+        let t = import_tmp(data_dir).join(crate::model::new_id());
+        fs::create_dir_all(&t)?;
+        Ok(t)
+    };
+    let base: PathBuf = if is_url {
+        let (url, branch, sub) = parse_git_url(source)?;
+        let t = make_temp()?;
+        temp = Some(t.clone());
+        let repo = t.join("repo");
+        if let Err(e) = git_clone(&url, branch.as_deref(), &repo) {
+            let _ = fs::remove_dir_all(&t);
+            return Err(e);
+        }
+        let b = if sub.is_empty() { repo.clone() } else { repo.join(&sub) };
+        if !crate::platform::canon(&b).starts_with(&crate::platform::canon(&repo)) || !b.is_dir() {
+            let _ = fs::remove_dir_all(&t);
+            bail!("folder \"{sub}\" not found in that repository");
+        }
+        b
+    } else if p.is_file() && p.extension().map(|e| e.eq_ignore_ascii_case("zip")).unwrap_or(false) {
+        let t = make_temp()?;
+        temp = Some(t.clone());
+        if let Err(e) = unzip(p, &t) {
+            let _ = fs::remove_dir_all(&t);
+            return Err(e);
+        }
+        t
+    } else if p.is_file() && p.file_name().map(|n| n.eq_ignore_ascii_case("SKILL.md")).unwrap_or(false) {
+        p.parent().ok_or_else(|| anyhow!("bad path"))?.to_path_buf()
+    } else if p.is_file() && p.extension().map(|e| e.eq_ignore_ascii_case("md")).unwrap_or(false) {
+        // A loose markdown file: wrap it as <name>/SKILL.md in a temp folder.
+        let t = make_temp()?;
+        temp = Some(t.clone());
+        let name = slug(&p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default());
+        let dir = t.join(if name.is_empty() { "skill".to_string() } else { name });
+        fs::create_dir_all(&dir)?;
+        fs::copy(p, dir.join("SKILL.md"))?;
+        t
+    } else if p.is_dir() {
+        p.to_path_buf()
+    } else {
+        bail!("choose a skill folder, a .zip, a SKILL.md file, or paste a GitHub link");
+    };
+    let skills = describe(data_dir, &base, find_skills(&base));
+    if skills.is_empty() {
+        if let Some(t) = &temp {
+            let _ = fs::remove_dir_all(t);
+        }
+        bail!("no skills found there (a skill is a folder with a SKILL.md file)");
+    }
+    Ok(ImportScan { skills, temp: temp.map(|t| t.to_string_lossy().into_owned()) })
+}
+
+/// Delete a temp folder made by `scan_source` (only ever inside import-tmp).
+pub fn finish_import(data_dir: &Path, temp: &str) {
+    let t = Path::new(temp);
+    if crate::platform::canon(t).starts_with(&crate::platform::canon(&import_tmp(data_dir))) && t != import_tmp(data_dir) {
+        let _ = fs::remove_dir_all(t);
+    }
+}
+
 fn copy_tree(src: &Path, dst: &Path) -> Result<()> {
     let (mut files, mut bytes) = (0usize, 0u64);
     let mut stack = vec![(src.to_path_buf(), dst.to_path_buf())];
@@ -431,6 +700,71 @@ mod tests {
         assert_eq!(back.description, "say \"hi\" --- name: evil");
         assert_eq!(back.extra_frontmatter, "model: haiku");
         assert_eq!(back.body.trim(), "body");
+    }
+
+    #[test]
+    fn git_links() {
+        assert_eq!(parse_git_url("https://github.com/anthropics/skills").unwrap(), ("https://github.com/anthropics/skills.git".into(), None, "".into()));
+        assert_eq!(
+            parse_git_url("https://github.com/o/r/tree/main/skills/pdf").unwrap(),
+            ("https://github.com/o/r.git".into(), Some("main".into()), "skills/pdf".into())
+        );
+        assert_eq!(parse_git_url("https://github.com/o/r/blob/dev/a/SKILL.md").unwrap().2, "a");
+        for bad in ["http://github.com/o/r", "file:///etc", "https://github.com/o", "https://github.com/-o/r", "https://x.com/o/r/tree/--upload-pack=x/y", "https://github.com/o/r x"] {
+            assert!(parse_git_url(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn scan_folder_zip_and_md() {
+        use std::io::Write;
+        let data = tempfile::tempdir().unwrap();
+        let src = tempfile::tempdir().unwrap();
+        // a bundle: two skills in nested folders, plus noise
+        for (dir, name) in [("skills/alpha", "alpha"), ("skills/group/beta", "Beta Tool")] {
+            let d = src.path().join(dir);
+            fs::create_dir_all(&d).unwrap();
+            fs::write(d.join("SKILL.md"), format!("---\nname: {name}\ndescription: d {name}\n---\nbody\n")).unwrap();
+        }
+        fs::create_dir_all(src.path().join("node_modules/x")).unwrap();
+        fs::write(src.path().join("node_modules/x/SKILL.md"), "---\nname: nope\n---\n").unwrap();
+        let scan = scan_source(data.path(), &src.path().to_string_lossy()).unwrap();
+        assert_eq!(scan.skills.iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), vec!["alpha", "beta-tool"]);
+        assert!(scan.temp.is_none());
+        for s in &scan.skills {
+            import(data.path(), Path::new(&s.path), false).unwrap();
+        }
+        assert!(scan_source(data.path(), &src.path().to_string_lossy()).unwrap().skills.iter().all(|s| s.exists));
+
+        // zip, including a zip-slip entry that must be ignored
+        let zpath = src.path().join("b.zip");
+        {
+            let mut z = zip::ZipWriter::new(fs::File::create(&zpath).unwrap());
+            let o: zip::write::SimpleFileOptions = Default::default();
+            z.start_file("pack/gamma/SKILL.md", o).unwrap();
+            z.write_all(b"---\nname: gamma\ndescription: g\n---\nhi\n").unwrap();
+            z.start_file("../../evil.txt", o).unwrap();
+            z.write_all(b"x").unwrap();
+            z.finish().unwrap();
+        }
+        let scan = scan_source(data.path(), &zpath.to_string_lossy()).unwrap();
+        assert_eq!(scan.skills.len(), 1);
+        assert_eq!(scan.skills[0].name, "gamma");
+        let temp = scan.temp.clone().unwrap();
+        assert!(!Path::new(&temp).parent().unwrap().join("evil.txt").exists());
+        assert!(!data.path().join("evil.txt").exists());
+        finish_import(data.path(), &temp);
+        assert!(!Path::new(&temp).exists());
+        finish_import(data.path(), &src.path().to_string_lossy()); // outside import-tmp: ignored
+        assert!(src.path().exists());
+
+        // loose markdown file
+        let md = src.path().join("My Notes.md");
+        fs::write(&md, "---\ndescription: notes\n---\nbody\n").unwrap();
+        let scan = scan_source(data.path(), &md.to_string_lossy()).unwrap();
+        assert_eq!(scan.skills[0].name, "my-notes");
+
+        assert!(scan_source(data.path(), &data.path().join("nothing").to_string_lossy()).is_err());
     }
 
     #[test]

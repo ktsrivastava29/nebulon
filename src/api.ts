@@ -45,13 +45,15 @@ export interface SessionSpec {
 }
 
 export type ViewRef = { kind: "session"; id: string } | { kind: "cluster"; id: string } | { kind: "group"; id: string };
-export interface UiState { view: ViewRef | null; sidebarWidth: number; sidebarHidden: boolean; changesOpen?: boolean; changesWidth?: number }
+export interface UiState { view: ViewRef | null; sidebarWidth: number; sidebarHidden: boolean; changesOpen?: boolean; changesWidth?: number; notesOpen?: boolean; notesWidth?: number }
 export interface ChangedFile { path: string; rel: string; status: string; added: number | null; removed: number | null; at: number | null; edits: number; tool: string | null }
 export interface SessionChanges { cwd: string; repoRoot: string | null; files: ChangedFile[]; folder: ChangedFile[]; folderTruncated: boolean }
 export interface FileDiff { kind: "diff" | "new" | "text" | "binary" | "missing" | "unchanged"; text: string; truncated: boolean }
 export interface Route { model: string | null; effort: string | null }
 
 export interface SkillInfo { name: string; description: string; path: string; extraFiles: number; shared: boolean }
+export interface NoteInfo { id: string; title: string; preview: string; updated: number; pinned: boolean }
+export interface FoundSkill { name: string; description: string; path: string; rel: string; exists: boolean }
 export interface SkillDoc { name: string; description: string; body: string; extraFrontmatter: string }
 
 export interface Settings {
@@ -174,6 +176,14 @@ export const api = {
   saveSkill: (doc: SkillDoc, previous: string | null) => invoke<SkillInfo>("save_skill", { doc, previous }),
   deleteSkill: (name: string) => invoke<void>("delete_skill", { name }),
   importSkill: (path: string, replace: boolean) => invoke<SkillInfo>("import_skill", { path, replace }),
+  scanSkillSource: (source: string) => invoke<{ skills: FoundSkill[]; temp: string | null }>("scan_skill_source", { source }),
+  finishSkillImport: (temp: string) => invoke<void>("finish_skill_import", { temp }),
+  listNotes: () => invoke<NoteInfo[]>("list_notes"),
+  readNote: (id: string) => invoke<string>("read_note", { id }),
+  saveNote: (id: string | null, text: string) => invoke<NoteInfo>("save_note", { id, text }),
+  deleteNote: (id: string) => invoke<void>("delete_note", { id }),
+  pinNote: (id: string, pinned: boolean) => invoke<void>("pin_note", { id, pinned }),
+  openNotesFolder: () => invoke<void>("open_notes_folder"),
   openSkillsFolder: () => invoke<void>("open_skills_folder"),
   write: (id: string, data: string) => invoke<void>("write_input", { id, data }),
   resize: (id: string, cols: number, rows: number) => invoke<void>("resize", { id, cols, rows }),

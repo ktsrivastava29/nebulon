@@ -8,6 +8,9 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 - **Live file changes** (`Ctrl+Shift+E`, or *Changes* in the status bar): a side panel listing the files each visible session changes, the moment Claude edits them, with status (new / modified / deleted) and +/- line counts from git. Other uncommitted changes in the folder (for example from shell commands) are listed separately. Click a file for a read-only, colored diff that updates live; open it in your default app or show it in its folder. Pane headers show a file count. The list survives restarts.
 - Executables (`.exe`, `.bat`, `.ps1`, `.sh`, …) are never opened from the panel, only shown in their folder. Only files inside a session's folder, its repository, or files it edited can be viewed.
 - Git is run read-only for this (no index lock, no fsmonitor, no external diff tools), so it never interferes with Claude's own git use.
+- **Import skills from anywhere** (Settings → Skills → *Import…*): a folder holding one skill or a whole collection, a `.zip`, a `SKILL.md` or any `.md` file, or a GitHub link (a repository or a folder inside one, e.g. `https://github.com/anthropics/skills/tree/main/skills/pdf`). Nebulon lists the skills it finds and imports only the ones you tick, flagging any that already exist.
+- Zip files are unpacked safely (entries that try to escape the folder are skipped, size and file count are capped); links are fetched with a shallow `git clone` over https only, with no submodules, hooks or prompts, and a 3-minute limit. Temporary files are deleted afterwards.
+- **Notes** (`Ctrl+Shift+O`, or *Notes* in the status bar): a scratchpad panel independent of sessions. Write anything while you work; notes save as you type, can be searched and pinned, and are plain Markdown files in Nebulon's data folder (*Open notes folder*).
 
 ## [0.1.2] - 2026-12-12
 

@@ -170,6 +170,53 @@ pub async fn import_skill(core: C<'_>, path: String, replace: bool) -> Res<crate
     crate::skills::import(&core.data_dir, std::path::Path::new(&path), replace).map_err(e)
 }
 
+/// Find skills in a folder, .zip, SKILL.md or https git link (may download).
+#[tauri::command]
+pub async fn scan_skill_source(core: C<'_>, source: String) -> Res<crate::skills::ImportScan> {
+    let dir = core.data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || crate::skills::scan_source(&dir, &source)).await.map_err(|x| x.to_string())?.map_err(e)
+}
+
+#[tauri::command]
+pub async fn finish_skill_import(core: C<'_>, temp: String) -> Res<()> {
+    crate::skills::finish_import(&core.data_dir, &temp);
+    Ok(())
+}
+
+// ---------------------------------------------------------------- notes
+
+#[tauri::command]
+pub async fn list_notes(core: C<'_>) -> Res<Vec<crate::notes::NoteInfo>> {
+    Ok(crate::notes::list(&core.data_dir))
+}
+
+#[tauri::command]
+pub async fn read_note(core: C<'_>, id: String) -> Res<String> {
+    crate::notes::read(&core.data_dir, &id).map_err(e)
+}
+
+#[tauri::command]
+pub async fn save_note(core: C<'_>, id: Option<String>, text: String) -> Res<crate::notes::NoteInfo> {
+    crate::notes::save(&core.data_dir, id.as_deref(), &text).map_err(e)
+}
+
+#[tauri::command]
+pub async fn delete_note(core: C<'_>, id: String) -> Res<()> {
+    crate::notes::delete(&core.data_dir, &id).map_err(e)
+}
+
+#[tauri::command]
+pub async fn pin_note(core: C<'_>, id: String, pinned: bool) -> Res<()> {
+    crate::notes::set_pinned(&core.data_dir, &id, pinned).map_err(e)
+}
+
+#[tauri::command]
+pub async fn open_notes_folder(core: C<'_>) -> Res<()> {
+    let dir = crate::notes::dir(&core.data_dir);
+    crate::store::make_private_dir(&dir).map_err(e)?;
+    crate::platform::open_folder(&dir).map_err(e)
+}
+
 /// Show the shared skills folder in the file manager.
 #[tauri::command]
 pub async fn open_skills_folder(core: C<'_>) -> Res<()> {

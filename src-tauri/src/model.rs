@@ -133,11 +133,13 @@ pub struct UiState {
     pub sidebar_hidden: bool,
     pub changes_open: bool,
     pub changes_width: u32,
+    pub notes_open: bool,
+    pub notes_width: u32,
 }
 
 impl Default for UiState {
     fn default() -> Self {
-        Self { view: None, sidebar_width: 290, sidebar_hidden: false, changes_open: false, changes_width: 340 }
+        Self { view: None, sidebar_width: 290, sidebar_hidden: false, changes_open: false, changes_width: 340, notes_open: false, notes_width: 320 }
     }
 }
 
