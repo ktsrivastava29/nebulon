@@ -59,6 +59,8 @@ Nebulon is a terminal multiplexer built for that workflow:
 - **Shared skills.** Write a skill once (Settings → Skills) and every Claude session gets it, whichever account, Claude folder or project it uses. Import skills from a folder (one or a whole collection), a `.zip`, a `.md` file or a GitHub link such as `https://github.com/anthropics/skills`, picking which ones you want, or copy in your personal `~/.claude/skills`. Run one with `/nebulon:<name>`, or let Claude pick it.
 - **Bring your existing Claude conversations.** Already using Claude Code in a terminal or an editor? Press `Ctrl+Shift+H` (or the import button in the sidebar header). If Claude is started somewhere else while Nebulon runs, the status bar shows *Claude outside · Import*. You see every Claude Code conversation on your computer, grouped by project folder with its title and last prompt. Pick the ones you want and each becomes a Nebulon session that resumes it with its full history. Have a `claude --resume <id>` command at hand? Paste it at the top of the importer to open that conversation directly, with its options. Nothing is copied or changed; Nebulon only reads Claude Code's own records.
 - **Notes.** Press `Ctrl+Shift+O` (or click *Notes* in the status bar) for a scratchpad beside your terminals: jot down whatever comes to mind while you work, without opening another app. Notes are saved as you type, searchable, pinnable, and kept as plain `.md` files you can open anywhere.
+- **Attach files.** Click the paperclip on a Claude session to pick files, drop files onto its terminal, or paste a screenshot with `Ctrl+V`. Their paths go into the prompt and images arrive as images (`[Image #1]`).
+- **Side questions (btw).** Press `Ctrl+Shift+Y` (or the chat icon on a session) to open a side panel and ask about what the session is doing, without interrupting it. Claude sees the session's conversation and can read its files, but the question is never added to the session and nothing is edited (a throwaway, read-only fork that isn't saved).
 - **Sessions that cooperate.** Every session can run the `nebulon` CLI. A tester Claude can `nebulon read builder`, `nebulon send builder "3 tests fail: …"`, `nebulon wait builder --until idle` or `nebulon spawn --role tester`. In the UI you can forward output, broadcast to a cluster, or send a selection to another session.
 - **Conflict guard.** Nebulon warns when two Claude sessions can edit the same files: same git worktree, or nested folders. One click can put a session in its **own git worktree** on its own branch instead.
 - **Templates.** Start from blueprints like *Builder + Tester* or *Architect + 2 isolated Builders + Reviewer*, or save any cluster as your own template.
@@ -130,6 +132,7 @@ Or open **Templates** (▦) and pick **Builder + Tester**, which sets up the sam
 | `Ctrl+Shift+B` | Toggle sidebar |
 | `Ctrl+Shift+E` | File changes panel |
 | `Ctrl+Shift+O` | Notes |
+| `Ctrl+Shift+Y` | Side question (btw) |
 | `Ctrl+Shift+H` | Import Claude Code conversations |
 | `Ctrl+Shift+K` | Templates |
 | `Ctrl+Shift+C / V` | Copy / paste in the terminal |

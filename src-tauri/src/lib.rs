@@ -11,6 +11,7 @@
 //! - [`cli`]        `nebulon <subcommand>` client
 //! - [`platform`]   OS differences (PATH, shells, privileges)
 
+pub mod attachments;
 pub mod changes;
 pub mod claude;
 pub mod cli;
@@ -24,6 +25,7 @@ pub mod model;
 pub mod notes;
 pub mod platform;
 pub mod scrollback;
+pub mod side;
 pub mod skills;
 pub mod store;
 pub mod templates;
@@ -138,6 +140,8 @@ pub fn run() {
             commands::save_template,
             commands::delete_template,
             commands::check_update,
+            commands::side_question,
+            commands::save_attachment,
             commands::install_update,
             commands::update_result,
         ])

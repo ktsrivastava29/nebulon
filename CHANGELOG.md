@@ -4,6 +4,12 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-13
+
+### Added
+- Attach files to a Claude session: click the paperclip in its header to pick files, drop files onto its terminal, or paste a screenshot with Ctrl+V. The paths are typed into the prompt and Claude Code attaches images as images. Pasted and dropped files are kept in the data folder for a week.
+- Side questions ("btw"): Ctrl+Shift+Y, or the chat icon on a session, opens a side panel to ask about the session without interrupting it. Claude sees the session's conversation and can read its files, but the question is never added to the session: it runs as a throwaway fork that isn't saved, with read-only tools.
+
 ## [0.1.7] - 2026-12-13
 
 ### Added

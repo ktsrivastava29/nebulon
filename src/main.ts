@@ -15,6 +15,7 @@ import { initChanges, render as renderChanges, toggleChanges } from "./changes";
 import { initNotes, toggleNotes } from "./notes";
 import { importConversations, watchOutside } from "./adopt";
 import { watchUpdates } from "./update";
+import { initBtw, renderBtw, toggleBtw, isOpen as btwOpen } from "./btw";
 
 // Never open in-app popup windows; links go through api.openUrl instead.
 window.open = () => null;
@@ -36,7 +37,8 @@ async function boot() {
   const changes = h("aside", { id: "changes" });
   const notesResizer = h("div", { id: "notes-resizer", title: "Drag to resize" });
   const notesEl = h("aside", { id: "notes" });
-  const shell = h("div", { id: "shell" }, sidebar, resizer, main, changesResizer, changes, notesResizer, notesEl);
+  const btwEl = h("aside", { id: "btw" });
+  const shell = h("div", { id: "shell" }, sidebar, resizer, main, changesResizer, changes, notesResizer, notesEl, btwEl);
   app.replaceChildren(shell, statusbar);
 
   const appearance = () => ({ ...DEFAULT_APPEARANCE, ...(store.ws.settings.appearance ?? {}) });
@@ -57,6 +59,7 @@ async function boot() {
     changes.style.width = `${ui.changesWidth ?? 340}px`;
     app.classList.toggle("notes-open", !!ui.notesOpen);
     notesEl.style.width = `${ui.notesWidth ?? 320}px`;
+    app.classList.toggle("btw-open", btwOpen());
   };
 
   let lastKey = "";
@@ -78,6 +81,7 @@ async function boot() {
     statusbar.classList.toggle("hidden", !appearance().showStatusBar);
     if (appearance().showStatusBar) renderStatusBar(statusbar);
     renderChanges();
+    renderBtw();
     const n = store.attention.size;
     document.title = n ? `Nebulon (${n})` : "Nebulon";
   };
@@ -85,6 +89,7 @@ async function boot() {
   initChanges(changes, () => refreshPaneChrome());
   watchOutside(() => render());
   watchUpdates(() => render());
+  initBtw(btwEl, () => { applySidebar(); refreshPaneChrome(); });
   initNotes(notesEl, () => { applySidebar(); renderStatusBar(statusbar); });
 
   // Notes panel resize (right edge, like Changes).
@@ -182,6 +187,7 @@ async function boot() {
     toggleSidebar,
     toggleChanges: () => toggleChanges(),
     toggleNotes: () => toggleNotes(),
+    sideQuestion: () => toggleBtw(),
     importConversations: () => importConversations(),
     nextSession: () => cycle(1),
     prevSession: () => cycle(-1),

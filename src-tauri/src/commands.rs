@@ -362,3 +362,26 @@ pub async fn update_result(core: C<'_>) -> Res<Option<(String, bool, String)>> {
         (wanted, ok, log)
     }))
 }
+
+// ---- side questions and attachments
+
+/// Ask a "btw" question about a session without adding it to that conversation.
+#[tauri::command]
+pub async fn side_question(core: C<'_>, id: String, question: String, thread: crate::side::Thread) -> Res<String> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let ws = core.workspace();
+        let spec = ws.sessions.iter().find(|s| s.id == id).cloned().ok_or("session not found")?;
+        let cl = spec.cluster_id.as_ref().and_then(|c| ws.cluster(c));
+        let model = crate::claude::resolve(&spec, cl, &ws.settings).model;
+        crate::side::ask(&spec, &ws.settings, &core.env, model.as_deref(), &question, &thread).map_err(e)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+/// Save a pasted or dropped file so Claude can read it; returns its path.
+#[tauri::command]
+pub async fn save_attachment(core: C<'_>, name: String, data: Vec<u8>) -> Res<String> {
+    crate::attachments::save(&core.data_dir, &name, &data).map(|p| p.to_string_lossy().into_owned()).map_err(e)
+}

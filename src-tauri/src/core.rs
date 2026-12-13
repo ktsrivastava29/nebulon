@@ -213,6 +213,7 @@ impl Core {
         let store = Store::new(&data_dir)?;
         let (ws, load_source) = store.load();
         crate::skills::clean_import_tmp(&data_dir);
+        crate::attachments::sweep(&data_dir);
         // Only trust the session list when the workspace file itself loaded:
         // a recovered or fresh workspace must never cost anyone their history.
         if matches!(load_source, crate::store::LoadSource::Main) {

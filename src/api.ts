@@ -208,6 +208,8 @@ export const api = {
   saveTemplate: (clusterId: string, name: string) => invoke<Template>("save_template", { clusterId, name }),
   deleteTemplate: (id: string) => invoke<void>("delete_template", { id }),
   checkUpdate: () => invoke<UpdateInfo>("check_update"),
+  sideQuestion: (id: string, question: string, thread: [string, string][]) => invoke<string>("side_question", { id, question, thread }),
+  saveAttachment: (name: string, data: number[]) => invoke<string>("save_attachment", { name, data }),
   installUpdate: (version: string) => invoke<void>("install_update", { version }),
   updateResult: () => invoke<[string, boolean, string] | null>("update_result"),
   onStatus: (cb: (id: string, info: StatusInfo) => void) =>

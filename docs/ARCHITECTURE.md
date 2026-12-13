@@ -68,6 +68,8 @@ Each lives in its own module, reads or writes only its own folder under the data
 | `notes.rs` | Scratchpad notes, one Markdown file each, written atomically. | `notes/<id>.md`, `notes/.pinned` |
 | `history.rs` | Lists Claude Code conversations in `<claude config>/projects/*/*.jsonl` (first and last 256 KB of each) so they can be adopted as sessions that `--resume`. Never writes there. A cheap timestamp-only poll notices conversations active outside Nebulon. | none |
 | `updater.rs` | Asks GitHub for the latest release (system `curl`). To update, writes the embedded install script (pinned with `NEBULON_VERSION`, so it verifies `SHA256SUMS.txt`), starts a detached helper that waits for Nebulon to exit, installs and starts it again, then Nebulon exits. Only offered when this copy sits where the installer puts it. | `update/` (scripts, `update.log`, `pending`) |
+| `side.rs` | "btw" side questions: `claude -p --resume <id> --fork-session --no-session-persistence` with read-only tools (`Read,Grep,Glob`), prompt on stdin, 5-minute limit. The session's own transcript is never written. | none |
+| `attachments.rs` | Pasted or dropped files (the webview has bytes, not paths) saved with a sanitised name; deleted after 7 days. | `attachments/` |
 
 ## Persistence protocol (`store.rs`, `scrollback.rs`)
 

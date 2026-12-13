@@ -63,8 +63,18 @@ export function getTerm(id: string): Term {
       navigator.clipboard.writeText(term.getSelection());
       return false;
     }
-    if (copyPaste && k === "v") {
-      navigator.clipboard.readText().then((txt) => txt && term.paste(txt)).catch(() => {});
+    // Ctrl+V / Ctrl+Shift+V (Cmd+V): an image on the clipboard is saved and its
+    // path typed in. Otherwise Ctrl+Shift+V pastes text and plain Ctrl+V reaches
+    // the program as before.
+    const plainCtrlV = !isMac && e.ctrlKey && !e.shiftKey && !e.altKey && k === "v";
+    if ((copyPaste && k === "v") || plainCtrlV) {
+      void (async () => {
+        const img = await clipboardImage();
+        if (img) return insertFiles(id, [img]);
+        if (plainCtrlV) { if (!replaying) api.write(id, "\x16").catch(() => {}); return; }
+        const txt = await navigator.clipboard.readText().catch(() => "");
+        if (txt) term.paste(txt);
+      })();
       return false;
     }
     // Configured app shortcuts are handled by main.ts, not sent to the shell.
@@ -78,6 +88,25 @@ export function getTerm(id: string): Term {
   term.onData((d) => { if (!replaying) api.write(id, d).catch(() => {}); });
   term.onBinary((d) => { if (!replaying) api.write(id, d).catch(() => {}); });
 
+  // Pasted images and dropped files go to the prompt as file paths.
+  el.addEventListener("paste", (e) => {
+    const files = [...(e.clipboardData?.files ?? [])];
+    if (!files.length) return;
+    e.preventDefault();
+    e.stopPropagation();
+    void insertFiles(id, files);
+  }, true);
+  const hasFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+  const pane = () => el.closest(".pane");
+  el.addEventListener("dragover", (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer!.dropEffect = "copy"; pane()?.classList.add("file-drop"); });
+  el.addEventListener("dragleave", () => pane()?.classList.remove("file-drop"));
+  el.addEventListener("drop", (e) => {
+    pane()?.classList.remove("file-drop");
+    if (!hasFiles(e)) return;
+    e.preventDefault();
+    void insertFiles(id, [...e.dataTransfer!.files]);
+  });
+
   t = { term, fit, el, lastSize: "" };
   terms.set(id, t);
   api.attach(id, (bytes) => {
@@ -86,6 +115,39 @@ export function getTerm(id: string): Term {
   }).catch((e) => { replaying = false; toast(`attach failed: ${errMsg(e)}`, "error"); });
   new ResizeObserver(() => scheduleFit(id)).observe(el);
   return t;
+}
+
+/** Type file paths into a session's prompt (quoted when needed). Claude Code
+ *  reads them; image paths become attached images. */
+export function insertPaths(id: string, paths: string[]) {
+  const t = terms.get(id);
+  if (!t || !paths.length) return;
+  const q = (p: string) => (/[\s"'&()\[\]{};$`!]/.test(p) ? `"${p.replace(/"/g, '\\"')}"` : p);
+  t.term.paste(paths.map(q).join(" ") + " ");
+  t.term.focus();
+}
+
+/** An image on the system clipboard, if there is one. */
+async function clipboardImage(): Promise<File | null> {
+  try {
+    for (const item of await navigator.clipboard.read()) {
+      const type = item.types.find((t) => t.startsWith("image/"));
+      if (type) return new File([await item.getType(type)], `pasted-${Date.now()}.${type.split("/")[1].replace(/[^a-z0-9]/gi, "") || "png"}`, { type });
+    }
+  } catch { /* no permission or nothing readable */ }
+  return null;
+}
+
+/** Save pasted/dropped files (the webview has no path for them) and insert their paths. */
+async function insertFiles(id: string, files: File[]) {
+  const paths: string[] = [];
+  for (const f of files) {
+    try {
+      const name = f.name || `pasted-${Date.now()}.${(f.type.split("/")[1] || "bin").replace(/[^a-z0-9]/gi, "")}`;
+      paths.push(await api.saveAttachment(name, Array.from(new Uint8Array(await f.arrayBuffer()))));
+    } catch (e) { toast(`${f.name || "file"}: ${errMsg(e)}`, "error"); }
+  }
+  insertPaths(id, paths);
 }
 
 export function scheduleFit(id: string) {
