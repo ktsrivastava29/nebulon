@@ -4,6 +4,11 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-17
+
+### Added
+- Copy Claude's responses with their formatting. The copy button on a Claude session (or Ctrl+Alt+C / ⌘⌥C) copies the last response exactly as Claude wrote it, taken from the conversation file rather than the screen, so headings, lists, tables and code blocks survive. Pasting into Docs, Notion or email keeps the formatting; editors, Slack and GitHub get Markdown. Right-click the button (or the session menu → "Copy a response…") to pick an older response, or copy as plain text.
+
 ## [0.2.1] - 2026-12-17
 
 ### Fixed

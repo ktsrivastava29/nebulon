@@ -149,6 +149,7 @@ export interface NewSession {
   resumeId?: string | null;
 }
 
+export interface ClaudeResponse { prompt: string | null; text: string; at: string | null }
 export interface LinkBrowser { browser: string; profile: string | null }
 export interface BrowserInfo { id: string; name: string; profiles: { dir: string; name: string }[] }
 export interface UpdateInfo { current: string; latest: string; available: boolean; notes: string; url: string; canInstall: boolean }
@@ -180,6 +181,7 @@ export const api = {
   },
   openUrl: (url: string, app = false) => invoke<void>("open_url", { url, app }),
   listBrowsers: () => invoke<BrowserInfo[]>("list_browsers"),
+  sessionResponses: (id: string, limit = 1) => invoke<ClaudeResponse[]>("session_responses", { id, limit }),
   sessionChanges: (id: string) => invoke<SessionChanges>("session_changes", { id }),
   fileDiff: (id: string, path: string) => invoke<FileDiff>("file_diff", { id, path }),
   openChangedFile: (id: string, path: string, reveal: boolean) => invoke<boolean>("open_changed_file", { id, path, reveal }),

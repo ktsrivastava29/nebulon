@@ -9,6 +9,7 @@ import { h, contextMenu, menuFrom, toast, errMsg, shortPath } from "./ui";
 import { icon } from "./icons";
 import { getTerm, scheduleFit, focusTerm, insertPaths, resyncScroll } from "./terminals";
 import { toggleBtw } from "./btw";
+import { copyLastResponse, copyResponseDialog } from "./copyresp";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
 /** Make a visible pane the focused one: highlight it, sync the sidebar, focus its terminal. */
@@ -46,6 +47,11 @@ function chips(s: SessionSpec) {
   return out;
 }
 
+function copyButton(b: HTMLElement, id: string) {
+  b.addEventListener("contextmenu", (e) => { e.preventDefault(); e.stopPropagation(); void copyResponseDialog(id); });
+  return b;
+}
+
 async function attachDialog(id: string) {
   const s = store.session(id);
   const picked = await openDialog({ multiple: true, directory: false, title: "Attach files", defaultPath: s?.cwd }).catch((e) => { toast(errMsg(e), "error"); return null; });
@@ -74,6 +80,7 @@ function paneHead(s: SessionSpec, inCluster: boolean) {
     h("span", { class: "tools" },
       st.running ? btn("stop", "Stop", () => run(api.stop(s.id))) : btn("play", "Start", () => run(api.start(s.id)), "go"),
       btn("restart", s.kind === "claude" ? "Restart (resumes conversation)" : "Restart", () => run(api.restart(s.id, false))),
+      s.kind === "claude" ? copyButton(btn("copy", `Copy Claude's last response, with formatting (${pretty(comboFor("copyResponse"))}) · right-click for older ones`, () => copyLastResponse(s.id)), s.id) : null,
       s.kind === "claude" ? btn("paperclip", "Attach files (or drop them on the terminal, or paste an image)", () => attachDialog(s.id)) : null,
       s.kind === "claude" ? btn("chat", `Side question, not added to the conversation (${pretty(comboFor("sideQuestion"))})`, () => toggleBtw(true, s.id), "opt") : null,
       s.kind === "claude" ? btn("gauge", "Usage & limits: click again to close", () => toggleUsage(s), "opt") : null,

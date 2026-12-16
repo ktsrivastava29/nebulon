@@ -13,6 +13,7 @@ export const ACTIONS = {
   toggleChanges: { label: "Show file changes", combo: "Mod+Shift+E" },
   toggleNotes: { label: "Show notes", combo: "Mod+Shift+O" },
   sideQuestion: { label: "Side question (btw)", combo: "Mod+Shift+Y" },
+  copyResponse: { label: "Copy Claude's last response", combo: "Mod+Alt+C" },
   importConversations: { label: "Import Claude Code conversations", combo: "Mod+Shift+H" },
   nextSession: { label: "Next session", combo: "Mod+Shift+ArrowDown" },
   prevSession: { label: "Previous session", combo: "Mod+Shift+ArrowUp" },

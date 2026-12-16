@@ -11,6 +11,7 @@ import { openPalette } from "./palette";
 import { clearTerm, disposeTerm } from "./terminals";
 import { comboFor, pretty } from "./keys";
 import { modelMenu, claudeMenu } from "./models";
+import { copyLastResponse, copyResponseDialog } from "./copyresp";
 import { focusPane } from "./views";
 
 const run = (p: Promise<unknown>) => p.catch((e) => toast(errMsg(e), "error", 7000));
@@ -146,6 +147,8 @@ export function sessionMenu(s: SessionSpec): MenuItem[] {
     ...(s.kind === "claude" ? [
       { label: "Model", icon: "bolt", submenu: modelMenu(s) },
       { label: "Claude", icon: "layers", submenu: claudeMenu(s) },
+      { label: "Copy last response", icon: "copy", hint: pretty(comboFor("copyResponse")), onClick: () => copyLastResponse(s.id) },
+      { label: "Copy a response…", icon: "copy", onClick: () => copyResponseDialog(s.id) },
     ] : []),
     { sep: true },
     st.running ? { label: "Stop", icon: "stop", onClick: () => run(api.stop(s.id)) } : { label: "Start", icon: "play", onClick: () => run(api.start(s.id)) },

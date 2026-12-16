@@ -27,6 +27,7 @@ pub mod notes;
 pub mod osnotify;
 pub mod platform;
 pub mod scrollback;
+pub mod responses;
 pub mod screen;
 pub mod side;
 pub mod skills;
@@ -158,6 +159,7 @@ pub fn run() {
             commands::delete_template,
             commands::check_update,
             commands::list_browsers,
+            commands::session_responses,
             commands::side_question,
             commands::save_attachment,
             commands::install_update,

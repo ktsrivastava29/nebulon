@@ -554,3 +554,12 @@ body.sb-dragging .trash-zone { display: flex; }
 .about-row-actions { display: flex; gap: 8px; flex: none; }
 .about-row-actions .btn, .about-links .btn { gap: 6px; }
 .about-links { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Copy a response */
+.resp-list { display: flex; flex-direction: column; gap: 10px; max-height: 60vh; overflow-y: auto; }
+.resp-item { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; background: color-mix(in srgb, var(--panel2) 50%, transparent); }
+.resp-head { display: flex; align-items: baseline; gap: 10px; }
+.resp-prompt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .92em; }
+.resp-preview { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: var(--mono, monospace); font-size: .84em; color: var(--muted); }
+.resp-actions { display: flex; gap: 8px; }
+.resp-actions .btn { gap: 6px; }

@@ -72,6 +72,7 @@ Each lives in its own module, reads or writes only its own folder under the data
 | `osnotify.rs` | System notifications from the core's status events (not the page, which may be paused while minimised): needs input / finished (`Stop` hook only) / error, only while the window isn't focused or is minimised. Urgent ones request user attention; the icon badge counts them until the window is focused. | none |
 | `browsers.rs` | Finds installed browsers per OS and Chromium profiles (from `Local State`); opens links with the chosen browser/profile by starting it directly (`--profile-directory=` validated, URL must be http/https), or the system default. | none (choice in settings) |
 | `screen.rs` | Instant status from a Claude session's output, next to its hooks: terminal title spinner (working) / ✳ (ready), the permission box (needs approval), "Interrupted · What should Claude do instead?" (Esc fires no Stop hook). Matches visible text (cursor moves → spaces). | none |
+| `responses.rs` | Claude's responses for "Copy response": reads the end (12 MB) of the session's transcript, groups assistant text between real prompts (skips tool calls, thinking, sidechains). Read-only. The UI writes Markdown as text/plain and `marked`-rendered HTML as text/html. | none |
 | `attachments.rs` | Pasted or dropped files (the webview has bytes, not paths) saved with a sanitised name; deleted after 7 days. | `attachments/` |
 
 ## Persistence protocol (`store.rs`, `scrollback.rs`)

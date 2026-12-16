@@ -399,3 +399,18 @@ pub async fn side_question(core: C<'_>, id: String, question: String, thread: cr
 pub async fn save_attachment(core: C<'_>, name: String, data: Vec<u8>) -> Res<String> {
     crate::attachments::save(&core.data_dir, &name, &data).map(|p| p.to_string_lossy().into_owned()).map_err(e)
 }
+
+/// Claude's recent responses in a session, newest first, as Markdown.
+#[tauri::command]
+pub async fn session_responses(core: C<'_>, id: String, limit: Option<usize>) -> Res<Vec<crate::responses::Response>> {
+    let core = core.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let spec = core.workspace().sessions.into_iter().find(|s| s.id == id).ok_or("session not found")?;
+        let cid = spec.claude_session_id.ok_or("This session has no Claude conversation yet.")?;
+        let path = crate::responses::transcript_path(&core.env.home, &spec.cwd, &cid)
+            .ok_or("Claude hasn't saved this conversation yet. Send a prompt first.")?;
+        Ok(crate::responses::recent(&path, limit.unwrap_or(1).clamp(1, 50)))
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
