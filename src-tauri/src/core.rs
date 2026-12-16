@@ -28,6 +28,10 @@ const ACTIVE_WINDOW_MS: u64 = 1500;
 /// A resumed Claude that dies this fast with an error is treated as a failed resume.
 const RESUME_FAIL_WINDOW: Duration = Duration::from_secs(8);
 
+/// Status detail set when Claude ends a turn (`Stop` hook), as opposed to
+/// becoming idle for other reasons (starting up, resuming).
+pub const FINISHED_DETAIL: &str = "finished — ready for input";
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub enum Status {
@@ -1168,7 +1172,7 @@ impl Core {
                     self.set_status(id, &rt, Status::Waiting, msg.or(Some("needs your attention".into())), None);
                 }
             }
-            "Stop" => self.set_status(id, &rt, Status::Idle, Some("finished — ready for input".into()), None),
+            "Stop" => self.set_status(id, &rt, Status::Idle, Some(FINISHED_DETAIL.into()), None),
             _ => {}
         }
     }

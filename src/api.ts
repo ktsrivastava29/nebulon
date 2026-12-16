@@ -71,6 +71,7 @@ export interface Settings {
   peerAwareness: boolean;
   statusHooks: boolean;
   conflictWarnings: boolean;
+  systemNotifications?: boolean;
   scrollbackMaxBytes: number;
   passSessionName: boolean;
   appearance: Appearance;

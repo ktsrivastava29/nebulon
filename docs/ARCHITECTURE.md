@@ -69,6 +69,7 @@ Each lives in its own module, reads or writes only its own folder under the data
 | `history.rs` | Lists Claude Code conversations in `<claude config>/projects/*/*.jsonl` (first and last 256 KB of each) so they can be adopted as sessions that `--resume`. Never writes there. A cheap timestamp-only poll notices conversations active outside Nebulon. | none |
 | `updater.rs` | Asks GitHub for the latest release (system `curl`). To update, writes the embedded install script (pinned with `NEBULON_VERSION`, so it verifies `SHA256SUMS.txt`), starts a detached helper that waits for Nebulon to exit, installs and starts it again, then Nebulon exits. Only offered when this copy sits where the installer puts it. | `update/` (scripts, `update.log`, `pending`) |
 | `side.rs` | "btw" side questions: `claude -p --resume <id> --fork-session --no-session-persistence` with read-only tools (`Read,Grep,Glob`), prompt on stdin, 5-minute limit. The session's own transcript is never written. | none |
+| `osnotify.rs` | System notifications from the core's status events (not the page, which may be paused while minimised): needs input / finished (`Stop` hook only) / error, only while the window isn't focused or is minimised. Urgent ones request user attention; the icon badge counts them until the window is focused. | none |
 | `attachments.rs` | Pasted or dropped files (the webview has bytes, not paths) saved with a sanitised name; deleted after 7 days. | `attachments/` |
 
 ## Persistence protocol (`store.rs`, `scrollback.rs`)

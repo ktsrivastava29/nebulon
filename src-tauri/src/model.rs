@@ -239,6 +239,8 @@ pub struct Settings {
     /// Inject Claude Code hooks for exact status reporting.
     pub status_hooks: bool,
     pub conflict_warnings: bool,
+    /// System notifications (Notification Center etc.) when Nebulon isn't in front.
+    pub system_notifications: bool,
     pub scrollback_max_bytes: u64,
     pub pass_session_name: bool,
     pub appearance: Appearance,
@@ -325,6 +327,7 @@ impl Default for Settings {
             peer_awareness: true,
             status_hooks: true,
             conflict_warnings: true,
+            system_notifications: true,
             scrollback_max_bytes: 4 * 1024 * 1024,
             pass_session_name: true,
             appearance: Appearance::default(),

@@ -4,6 +4,15 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.1.10] - 2026-12-16
+
+### Added
+- System notifications. When Nebulon isn't in front (another app is, or its window is minimised), you get a macOS / Windows / Linux notification when a session needs your input, finishes, or stops with an error. Urgent ones also bounce the Dock icon (flash the taskbar on Windows), and the icon shows how many sessions are waiting until you come back. Turn it off in Settings → Integration → System notifications. On macOS, allow Nebulon when it first asks.
+
+### Fixed
+- In-app alerts didn't appear for sessions in view when another app was in front on Windows (the webview kept reporting focus). Nebulon now uses the window's real focus.
+- No more "finished" alert when a session merely resumed at start-up.
+
 ## [0.1.9] - 2026-12-16
 
 ### Fixed

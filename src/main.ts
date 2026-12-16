@@ -15,6 +15,7 @@ import { initChanges, render as renderChanges, toggleChanges } from "./changes";
 import { initNotes, toggleNotes } from "./notes";
 import { importConversations, watchOutside } from "./adopt";
 import { watchUpdates } from "./update";
+import { initFocus, appFocused } from "./osnotify";
 import { initBtw, renderBtw, toggleBtw, isOpen as btwOpen } from "./btw";
 
 // Never open in-app popup windows; links go through api.openUrl instead.
@@ -128,13 +129,13 @@ async function boot() {
 
   // Attention: a session that needs input or just finished while not on screen.
   store.onStatus((id, prev, info) => {
-    const visible = store.visibleSessions().includes(id) && document.hasFocus();
+    const visible = store.visibleSessions().includes(id) && appFocused();
     const s = store.session(id);
     if (!s || visible) return;
     if (info.status === "waiting" && prev?.status !== "waiting") {
       store.attention.add(id);
       toast(`${s.name} needs your input${info.detail ? ": " + info.detail : ""}`, "warn");
-    } else if (info.status === "idle" && prev?.status === "working" && info.hookDriven) {
+    } else if (info.status === "idle" && prev?.status === "working" && info.hookDriven && info.detail?.startsWith("finished")) {
       store.attention.add(id);
       toast(`${s.name} finished`, "ok", 2500);
     } else if (info.status === "errored" && prev?.status !== "errored") {
@@ -142,10 +143,12 @@ async function boot() {
       toast(`${s.name}: ${info.detail ?? "error"}`, "error");
     }
   });
-  window.addEventListener("focus", () => {
+  const clearSeen = () => {
     for (const id of store.visibleSessions()) store.attention.delete(id);
     store.emit();
-  });
+  };
+  window.addEventListener("focus", clearSeen);
+  initFocus(clearSeen);
 
   // Sidebar resize (mirrored when the sidebar is on the right).
   resizer.addEventListener("mousedown", (e) => {

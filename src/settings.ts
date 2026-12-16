@@ -140,7 +140,8 @@ export function settingsDialog(startTab = "general") {
   const peers = check(s.peerAwareness, "Peer awareness", "Tell Claude about the `nebulon` CLI so sessions can read, message, wait for and spawn each other.");
   const names = check(s.passSessionName, "Pass session name to Claude (--name)", "Shows your tab name inside Claude's prompt box and /resume list.");
   const conflicts = check(s.conflictWarnings, "Warn on overlapping folders", "Flags Claude sessions that can edit the same files.");
-  const integration = h("div", { class: "form" }, section("Claude Code integration", hooks.el, peers.el, names.el, conflicts.el));
+  const sysNotify = check(s.systemNotifications ?? true, "System notifications", "When Nebulon isn't in front: a notification when a session needs your input, finishes or fails, and a count on the Dock/taskbar icon.");
+  const integration = h("div", { class: "form" }, section("Claude Code integration", hooks.el, peers.el, names.el, conflicts.el, sysNotify.el));
 
   // ---- Skills (skill edits save immediately; the toggle saves with Settings)
   const sharedOn = check(s.sharedSkills ?? true, "Share these skills with every Claude session", "Loaded with --plugin-dir; your own Claude settings and skills are untouched.");
@@ -216,7 +217,7 @@ export function settingsDialog(startTab = "general") {
         permissionArgs: { normal: split(argN.value), auto: split(argA.value), dangerous: split(argD.value) },
         allowDangerous: allowD.input.checked,
         sharedSkills: sharedOn.input.checked,
-        statusHooks: hooks.input.checked, peerAwareness: peers.input.checked, passSessionName: names.input.checked, conflictWarnings: conflicts.input.checked,
+        statusHooks: hooks.input.checked, peerAwareness: peers.input.checked, passSessionName: names.input.checked, conflictWarnings: conflicts.input.checked, systemNotifications: sysNotify.input.checked,
         appearance: a,
       };
       await api.updateSettings(next);

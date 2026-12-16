@@ -23,6 +23,7 @@ pub mod diag;
 pub mod history;
 pub mod model;
 pub mod notes;
+pub mod osnotify;
 pub mod platform;
 pub mod scrollback;
 pub mod side;
@@ -45,12 +46,15 @@ pub fn data_dir() -> PathBuf {
     dirs::data_dir().unwrap_or_else(|| PathBuf::from(".")).join("nebulon")
 }
 
-struct TauriSink(tauri::AppHandle);
+struct TauriSink(tauri::AppHandle, Arc<osnotify::Notifier>);
 
 impl EventSink for TauriSink {
     fn emit(&self, ev: CoreEvent) {
         let _ = match ev {
-            CoreEvent::Status { id, info } => self.0.emit("session-status", serde_json::json!({ "id": id, "info": info })),
+            CoreEvent::Status { id, info } => {
+                self.1.on_status(&self.0, id.clone(), info.clone());
+                self.0.emit("session-status", serde_json::json!({ "id": id, "info": info }))
+            }
             CoreEvent::WorkspaceChanged => self.0.emit("workspace-changed", ()),
             CoreEvent::Files { id, path } => self.0.emit("session-files", serde_json::json!({ "id": id, "path": path })),
         };
@@ -75,15 +79,25 @@ pub fn run() {
     let app = builder
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             diag::init(&data_dir());
-            let sink = Arc::new(TauriSink(app.handle().clone()));
+            let notifier = Arc::new(osnotify::Notifier::default());
+            app.manage(notifier.clone());
+            let sink = Arc::new(TauriSink(app.handle().clone(), notifier));
             let core = Core::new(data_dir(), sink)?;
             control::start(core.clone())?;
             app.manage(core.clone());
             // Restore after the control server is up so children get its port.
             std::thread::spawn(move || core.restore());
             Ok(())
+        })
+        .on_window_event(|win, ev| {
+            if let tauri::WindowEvent::Focused(true) = ev {
+                if let Some(n) = win.app_handle().try_state::<Arc<osnotify::Notifier>>() {
+                    n.seen(win.app_handle());
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_snapshot,
