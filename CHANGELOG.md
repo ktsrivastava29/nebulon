@@ -4,6 +4,19 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.1.12] - 2026-12-17
+
+### Added
+- Choose which events alert you: Settings → Notifications has "Claude needs your approval or an answer", "Claude finished" and "A session stopped with an error", plus "Also notify outside Nebulon" (moved from Integration). Applies to in-app alerts and system notifications.
+- "Needs your approval" is detected the moment the permission box appears (about 6 seconds sooner than before), and the alert says "needs your approval".
+
+### Changed
+- Settings → About redesigned: version and "Check for updates" in a header card, data folder and diagnostics log with Copy and Open, links to GitHub, what's new and reporting a problem.
+
+### Fixed
+- A session stayed "working" after you interrupted Claude with Esc. Nebulon now reads Claude's own status from its terminal title (spinner while working, ✳ when waiting) and its "Interrupted" message, so the status changes right away.
+- Working / ready status updated with a delay. It now follows Claude's terminal title instantly instead of waiting for hook processes.
+
 ## [0.1.11] - 2026-12-17
 
 ### Added

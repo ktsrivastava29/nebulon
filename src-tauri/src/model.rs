@@ -241,6 +241,8 @@ pub struct Settings {
     pub conflict_warnings: bool,
     /// System notifications (Notification Center etc.) when Nebulon isn't in front.
     pub system_notifications: bool,
+    /// Which events alert you (in-app and system notifications).
+    pub notify: NotifyPrefs,
     /// Browser (and profile) for links clicked in terminals. None = ask on the next click.
     pub link_browser: Option<LinkBrowser>,
     pub scrollback_max_bytes: u64,
@@ -330,6 +332,7 @@ impl Default for Settings {
             status_hooks: true,
             conflict_warnings: true,
             system_notifications: true,
+            notify: NotifyPrefs::default(),
             link_browser: None,
             scrollback_max_bytes: 4 * 1024 * 1024,
             pass_session_name: true,
@@ -457,4 +460,22 @@ impl Workspace {
 pub struct LinkBrowser {
     pub browser: String,
     pub profile: Option<String>,
+}
+
+/// Which session events alert you.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct NotifyPrefs {
+    /// Claude is waiting for your approval or an answer.
+    pub needs_input: bool,
+    /// Claude finished its turn.
+    pub finished: bool,
+    /// A session stopped with an error.
+    pub errors: bool,
+}
+
+impl Default for NotifyPrefs {
+    fn default() -> Self {
+        Self { needs_input: true, finished: true, errors: true }
+    }
 }

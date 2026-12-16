@@ -73,6 +73,7 @@ export interface Settings {
   conflictWarnings: boolean;
   systemNotifications?: boolean;
   linkBrowser?: LinkBrowser | null;
+  notify?: { needsInput: boolean; finished: boolean; errors: boolean };
   scrollbackMaxBytes: number;
   passSessionName: boolean;
   appearance: Appearance;
@@ -199,6 +200,7 @@ export const api = {
   deleteNote: (id: string) => invoke<void>("delete_note", { id }),
   pinNote: (id: string, pinned: boolean) => invoke<void>("pin_note", { id, pinned }),
   openNotesFolder: () => invoke<void>("open_notes_folder"),
+  openDataFolder: () => invoke<void>("open_data_folder"),
   openSkillsFolder: () => invoke<void>("open_skills_folder"),
   write: (id: string, data: string) => invoke<void>("write_input", { id, data }),
   resize: (id: string, cols: number, rows: number) => invoke<void>("resize", { id, cols, rows }),

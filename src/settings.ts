@@ -1,14 +1,14 @@
 // Settings: tabbed panel. Appearance changes preview live and revert on Cancel.
 import { api, Settings, Appearance } from "./api";
 import { store } from "./state";
-import { h, modal, field, select, toast, confirmDialog } from "./ui";
+import { h, modal, field, select, toast, confirmDialog, errMsg } from "./ui";
 import { icon } from "./icons";
 import { modelPicker } from "./models";
 import { skillsPanel } from "./skills";
 import { THEMES, applyAppearance, DEFAULT_APPEARANCE } from "./themes";
 import { configureTerminals } from "./terminals";
 import { checkForUpdates } from "./update";
-import { linkOptions, currentKey } from "./links";
+import { linkOptions, currentKey, openLink } from "./links";
 import { ACTIONS, ActionId, comboFor, comboFromEvent, pretty, setOverrides } from "./keys";
 
 const EFFORTS: [string, string][] = [["", "Inherit"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Extra high"], ["max", "Max"]];
@@ -150,8 +150,19 @@ export function settingsDialog(startTab = "general") {
   const peers = check(s.peerAwareness, "Peer awareness", "Tell Claude about the `nebulon` CLI so sessions can read, message, wait for and spawn each other.");
   const names = check(s.passSessionName, "Pass session name to Claude (--name)", "Shows your tab name inside Claude's prompt box and /resume list.");
   const conflicts = check(s.conflictWarnings, "Warn on overlapping folders", "Flags Claude sessions that can edit the same files.");
-  const sysNotify = check(s.systemNotifications ?? true, "System notifications", "When Nebulon isn't in front: a notification when a session needs your input, finishes or fails, and a count on the Dock/taskbar icon.");
-  const integration = h("div", { class: "form" }, section("Claude Code integration", hooks.el, peers.el, names.el, conflicts.el, sysNotify.el));
+  const integration = h("div", { class: "form" }, section("Claude Code integration", hooks.el, peers.el, names.el, conflicts.el));
+
+  // ---- Notifications
+  const np = s.notify ?? { needsInput: true, finished: true, errors: true };
+  const nInput = check(np.needsInput, "Claude needs your approval or an answer", "A permission prompt (run a command, edit a file) or a question. Shown the moment it appears.");
+  const nDone = check(np.finished, "Claude finished", "The end of a turn. Not when you interrupt it with Esc.");
+  const nErr = check(np.errors, "A session stopped with an error", "Claude or a shell exited unexpectedly.");
+  const sysNotify = check(s.systemNotifications ?? true, "Also notify outside Nebulon", "When another app is in front or Nebulon is minimised: a system notification, a bounce of the Dock icon (taskbar flash on Windows) for approvals and errors, and a count on the icon.");
+  const notifications = h("div", { class: "form" },
+    section("Alert me when", nInput.el, nDone.el, nErr.el,
+      h("small", { class: "muted" }, "Alerts show for sessions you aren't looking at. Sessions on screen don't interrupt you.")),
+    section("Outside Nebulon", sysNotify.el,
+      h("small", { class: "muted" }, "Sent to your computer's own notification system (Notification Center on macOS). Nothing goes to any server.")));
 
   // ---- Skills (skill edits save immediately; the toggle saves with Settings)
   const sharedOn = check(s.sharedSkills ?? true, "Share these skills with every Claude session", "Loaded with --plugin-dir; your own Claude settings and skills are untouched.");
@@ -187,18 +198,35 @@ export function settingsDialog(startTab = "general") {
   const keyboard = h("div", { class: "form" }, section("Shortcuts", h("small", { class: "muted" }, "Every app shortcut needs Ctrl (⌘ on macOS) so normal terminal keys reach your shell and Claude."), kbRows));
 
   // ---- About
-  const about = h("div", { class: "form" }, section("About",
-    h("p", {}, h("b", {}, `Nebulon ${p.version}`), ` · ${p.os} `,
-      h("button", { class: "btn small", type: "button", onClick: () => checkForUpdates() }, icon("update", 12), " Check for updates")),
-    h("p", { class: "muted small" }, "Data folder: ", h("code", {}, p.dataDir)),
-    p.logFile ? h("p", { class: "muted small" }, "Diagnostics log: ", h("code", {}, p.logFile), " ",
-      h("button", { class: "btn small", type: "button", onClick: () => { navigator.clipboard.writeText(p.logFile!); toast("Path copied", "ok"); } }, icon("copy", 12), " Copy path")) : null,
-    h("p", { class: "muted small" }, "Open source (MIT) · github.com/ktsrivastava29/nebulon")));
+  const copy = (text: string) => { navigator.clipboard.writeText(text); toast("Path copied", "ok"); };
+  const osName = ({ macos: "macOS", windows: "Windows", linux: "Linux" } as Record<string, string>)[p.os] ?? p.os;
+  const pathRow = (label: string, path: string, open?: () => unknown) => h("div", { class: "about-row" },
+    h("div", { class: "about-row-text" }, h("span", { class: "about-label" }, label), h("code", { class: "about-path", title: path }, path)),
+    h("div", { class: "about-row-actions" },
+      h("button", { class: "btn small", type: "button", title: "Copy path", onClick: () => copy(path) }, icon("copy", 12), "Copy"),
+      open ? h("button", { class: "btn small", type: "button", title: "Show in file manager", onClick: () => open() }, icon("folder", 12), "Open") : null));
+  const about = h("div", { class: "form" },
+    h("section", { class: "settings-sec about-hero" },
+      h("div", { class: "about-orb" }),
+      h("div", { class: "about-id" },
+        h("div", { class: "about-name" }, "Nebulon"),
+        h("div", { class: "about-meta" }, h("span", { class: "about-ver" }, `v${p.version}`), h("span", {}, osName))),
+      h("button", { class: "btn", type: "button", onClick: () => checkForUpdates() }, icon("update", 14), "Check for updates")),
+    section("Files on this computer",
+      pathRow("Data folder", p.dataDir, () => api.openDataFolder().catch((e) => toast(errMsg(e), "error"))),
+      p.logFile ? pathRow("Diagnostics log", p.logFile) : null,
+      h("small", { class: "muted" }, "Sessions, notes and settings live in the data folder. Nothing is uploaded anywhere; the only network request is the update check to GitHub.")),
+    section("Project",
+      h("div", { class: "about-links" },
+        h("button", { class: "btn small", type: "button", onClick: () => openLink("https://github.com/ktsrivastava29/nebulon") }, icon("github", 12), "GitHub"),
+        h("button", { class: "btn small", type: "button", onClick: () => openLink("https://github.com/ktsrivastava29/nebulon/blob/main/CHANGELOG.md") }, icon("note", 12), "What's new"),
+        h("button", { class: "btn small", type: "button", onClick: () => openLink("https://github.com/ktsrivastava29/nebulon/issues") }, icon("info", 12), "Report a problem")),
+      h("small", { class: "muted" }, "Open source under the MIT license.")));
 
   // ---- Shell
   const tabs: [string, string, string, HTMLElement][] = [
     ["general", "General", "settings", general], ["appearance", "Appearance", "palette", appearance], ["models", "Models & tokens", "bolt", models],
-    ["safety", "Safety", "shield", safety], ["integration", "Integration", "plug", integration], ["skills", "Skills", "sparkle", skills], ["keyboard", "Keyboard", "keyboard", keyboard], ["about", "About", "info", about],
+    ["safety", "Safety", "shield", safety], ["integration", "Integration", "plug", integration], ["notifications", "Notifications", "bell", notifications], ["skills", "Skills", "sparkle", skills], ["keyboard", "Keyboard", "keyboard", keyboard], ["about", "About", "info", about],
   ];
   const nav = h("nav", { class: "settings-nav" });
   const pane = h("div", { class: "settings-pane" });
@@ -228,6 +256,7 @@ export function settingsDialog(startTab = "general") {
         allowDangerous: allowD.input.checked,
         sharedSkills: sharedOn.input.checked,
         statusHooks: hooks.input.checked, peerAwareness: peers.input.checked, passSessionName: names.input.checked, conflictWarnings: conflicts.input.checked, systemNotifications: sysNotify.input.checked,
+        notify: { needsInput: nInput.input.checked, finished: nDone.input.checked, errors: nErr.input.checked },
         appearance: a,
         linkBrowser: linkSel.value ? (() => { const [browser, profile] = linkSel.value.split("|"); return { browser, profile: profile || null }; })() : null,
       };

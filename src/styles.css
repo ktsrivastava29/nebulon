@@ -537,3 +537,20 @@ body.sb-dragging .trash-zone { display: flex; }
 .browser-opt input { accent-color: var(--accent); margin: 0; }
 .link-url { word-break: break-all; display: flex; align-items: flex-start; gap: 6px; }
 .link-url svg { flex: none; margin-top: 2px; }
+
+/* Settings → About */
+.about-hero { flex-direction: row; align-items: center; gap: 18px; padding: 20px; }
+.about-orb { width: 56px; height: 56px; flex: none; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #f5d0fe, var(--accent) 48%, #241a52 82%); box-shadow: 0 0 34px var(--accent-line), inset -5px -6px 14px rgb(0 0 0 / .35); }
+.about-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.about-name { font-size: 1.35em; font-weight: 700; letter-spacing: .2px; }
+.about-meta { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .9em; }
+.about-ver { padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); font-weight: 600; font-family: var(--mono, monospace); font-size: .92em; }
+.about-hero .btn { flex: none; gap: 7px; }
+.about-row { display: flex; align-items: center; gap: 16px; padding: 10px 0; border-top: 1px solid var(--border); }
+.about-row:first-of-type { border-top: none; padding-top: 0; }
+.about-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.about-label { font-weight: 600; font-size: .92em; }
+.about-path { color: var(--muted); font-size: .85em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.about-row-actions { display: flex; gap: 8px; flex: none; }
+.about-row-actions .btn, .about-links .btn { gap: 6px; }
+.about-links { display: flex; flex-wrap: wrap; gap: 8px; }

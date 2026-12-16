@@ -132,13 +132,18 @@ async function boot() {
     const visible = store.visibleSessions().includes(id) && appFocused();
     const s = store.session(id);
     if (!s || visible) return;
+    const want = store.ws.settings.notify ?? { needsInput: true, finished: true, errors: true };
+    const finished = (x?: typeof info) => x?.status === "idle" && !!x.detail?.startsWith("finished");
     if (info.status === "waiting" && prev?.status !== "waiting") {
+      if (!want.needsInput) return;
       store.attention.add(id);
-      toast(`${s.name} needs your input${info.detail ? ": " + info.detail : ""}`, "warn");
-    } else if (info.status === "idle" && prev?.status === "working" && info.hookDriven && info.detail?.startsWith("finished")) {
+      toast(info.detail === "waiting for your approval" ? `${s.name} needs your approval` : `${s.name} needs your input${info.detail ? ": " + info.detail : ""}`, "warn");
+    } else if (finished(info) && !finished(prev) && (prev?.status === "working" || prev?.status === "idle")) {
+      if (!want.finished) return;
       store.attention.add(id);
       toast(`${s.name} finished`, "ok", 2500);
     } else if (info.status === "errored" && prev?.status !== "errored") {
+      if (!want.errors) return;
       store.attention.add(id);
       toast(`${s.name}: ${info.detail ?? "error"}`, "error");
     }

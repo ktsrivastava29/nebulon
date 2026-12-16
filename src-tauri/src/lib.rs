@@ -27,6 +27,7 @@ pub mod notes;
 pub mod osnotify;
 pub mod platform;
 pub mod scrollback;
+pub mod screen;
 pub mod side;
 pub mod skills;
 pub mod store;
@@ -127,6 +128,7 @@ pub fn run() {
             commands::delete_note,
             commands::pin_note,
             commands::open_notes_folder,
+            commands::open_data_folder,
             commands::open_skills_folder,
             commands::create_group,
             commands::update_group,

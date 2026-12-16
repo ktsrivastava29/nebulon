@@ -224,6 +224,11 @@ pub async fn pin_note(core: C<'_>, id: String, pinned: bool) -> Res<()> {
 }
 
 #[tauri::command]
+pub async fn open_data_folder(core: C<'_>) -> Res<()> {
+    crate::platform::open_folder(&core.data_dir).map_err(e)
+}
+
+#[tauri::command]
 pub async fn open_notes_folder(core: C<'_>) -> Res<()> {
     let dir = crate::notes::dir(&core.data_dir);
     crate::store::make_private_dir(&dir).map_err(e)?;

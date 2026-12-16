@@ -31,6 +31,8 @@ const RESUME_FAIL_WINDOW: Duration = Duration::from_secs(8);
 /// Status detail set when Claude ends a turn (`Stop` hook), as opposed to
 /// becoming idle for other reasons (starting up, resuming).
 pub const FINISHED_DETAIL: &str = "finished — ready for input";
+/// Status detail when a permission box is on screen.
+pub const APPROVAL_DETAIL: &str = "waiting for your approval";
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -869,8 +871,11 @@ impl Core {
         });
 
         let rt_r = rt.clone();
+        let screen_core = (spec.kind == SessionKind::Claude).then(|| (Arc::downgrade(self), id.to_string()));
         std::thread::Builder::new().name(format!("pty-read-{id}")).spawn(move || {
             let mut buf = vec![0u8; 32 * 1024];
+            // End of the previous chunk, so screen signals split across reads are seen.
+            let mut tail: Vec<u8> = Vec::new();
             // Windows ConPTY sends one cursor-position query (ESC[6n) at startup
             // and blocks the child until it is answered. Answer it here so a
             // session runs even when no UI is attached (restore, CLI spawn).
@@ -896,6 +901,20 @@ impl Core {
                             }
                         }
                         rt_r.push_output(chunk);
+                        if let Some((core, sid)) = &screen_core {
+                            let from = tail.len();
+                            tail.extend_from_slice(chunk);
+                            let signals = crate::screen::scan(&tail, from);
+                            if !signals.is_empty() {
+                                if let Some(core) = core.upgrade() {
+                                    for sig in signals {
+                                        core.screen_signal(sid, &rt_r, sig);
+                                    }
+                                }
+                            }
+                            let keep = tail.len().saturating_sub(4096);
+                            tail.drain(..keep);
+                        }
                     }
                 }
             }
@@ -1173,6 +1192,26 @@ impl Core {
                 }
             }
             "Stop" => self.set_status(id, &rt, Status::Idle, Some(FINISHED_DETAIL.into()), None),
+            _ => {}
+        }
+    }
+
+    /// Apply a status signal read from a Claude session's output (see screen.rs).
+    fn screen_signal(&self, id: &str, rt: &SessionRt, sig: crate::screen::Signal) {
+        use crate::screen::Signal;
+        let cur = rt.status.lock().status;
+        match sig {
+            Signal::Working if matches!(cur, Status::Starting | Status::Idle | Status::Waiting) => {
+                self.set_status(id, rt, Status::Working, None, None)
+            }
+            // ✳ only ends work; it never clears "needs approval".
+            Signal::Ready if cur == Status::Working => self.set_status(id, rt, Status::Idle, Some("ready".into()), None),
+            Signal::Approval if matches!(cur, Status::Working | Status::Idle | Status::Starting) => {
+                self.set_status(id, rt, Status::Waiting, Some(APPROVAL_DETAIL.into()), None)
+            }
+            Signal::Interrupted if matches!(cur, Status::Working | Status::Waiting | Status::Idle) => {
+                self.set_status(id, rt, Status::Idle, Some("interrupted — ready for input".into()), None)
+            }
             _ => {}
         }
     }
