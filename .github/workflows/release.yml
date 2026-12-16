@@ -75,7 +75,38 @@ jobs:
             fi
           done
 
-      - uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
+      # Bundling downloads helper files (e.g. AppRun for the AppImage) from
+      # GitHub, which sometimes times out (504). Try once more before failing.
+      - id: build1
+        continue-on-error: true
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: Nebulon ${{ github.ref_name }}
+          releaseBody: |
+            ## Install
+
+            **Windows** (PowerShell):
+            ```powershell
+            irm https://raw.githubusercontent.com/${{ github.repository }}/main/scripts/install.ps1 | iex
+            ```
+            **macOS / Linux**:
+            ```sh
+            curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/scripts/install.sh | sh
+            ```
+            The scripts verify each download against `SHA256SUMS.txt`. Or download a package below.
+            Requires [Claude Code](https://docs.anthropic.com/en/docs/claude-code). See CHANGELOG.md for what's new.
+
+            **macOS, manual install of unsigned builds:** run `xattr -dr com.apple.quarantine /Applications/Nebulon.app` after installing.
+          releaseDraft: true
+          prerelease: false
+          args: ${{ matrix.args }}
+
+      - name: Retry build after a failure
+        if: steps.build1.outcome == 'failure'
+        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
