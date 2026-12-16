@@ -4,6 +4,13 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-16
+
+### Fixed
+- Scrolling jumped to the top. After a terminal moved between layouts (for example after importing a session, or switching between a cluster and a single session), the next wheel scroll started from the top of the history. The scroll position is now put back after every move.
+- Output couldn't be scrolled until the next prompt. Claude Code often turns on mouse tracking while still on the normal screen, so the wheel went to Claude instead of scrolling the history. On the normal screen the wheel now always scrolls the history; in Claude's full-screen mode Claude still gets it and scrolls itself.
+- Pasting was slow on macOS. Cmd+V read the clipboard from script, which makes macOS stop and ask for permission first. It now uses the normal paste, which is instant; pasted screenshots still become attachments.
+
 ## [0.1.8] - 2026-12-13
 
 ### Added

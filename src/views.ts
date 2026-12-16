@@ -7,7 +7,7 @@ import { pendingUpdate, showPendingUpdate, checkForUpdates } from "./update";
 import { store } from "./state";
 import { h, contextMenu, menuFrom, toast, errMsg, shortPath } from "./ui";
 import { icon } from "./icons";
-import { getTerm, scheduleFit, focusTerm, insertPaths } from "./terminals";
+import { getTerm, scheduleFit, focusTerm, insertPaths, resyncScroll } from "./terminals";
 import { toggleBtw } from "./btw";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 
@@ -176,7 +176,7 @@ export function renderMain(root: HTMLElement) {
     panes.set(s.id, pane);
     root.replaceChildren(h("div", { class: "single" }, pane));
   }
-  requestAnimationFrame(() => ids.forEach(scheduleFit));
+  requestAnimationFrame(() => ids.forEach((id) => { scheduleFit(id); resyncScroll(id); }));
 }
 
 /** Update headers/status bars in place without touching terminals. */

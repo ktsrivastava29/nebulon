@@ -63,9 +63,13 @@ export function getTerm(id: string): Term {
       navigator.clipboard.writeText(term.getSelection());
       return false;
     }
-    // Ctrl+V / Ctrl+Shift+V (Cmd+V): an image on the clipboard is saved and its
-    // path typed in. Otherwise Ctrl+Shift+V pastes text and plain Ctrl+V reaches
-    // the program as before.
+    // macOS: Cmd+V is left to the browser's own paste event, which is instant.
+    // (Reading the clipboard from script makes WebKit stop and ask first.)
+    // The paste listener below picks images out of that event.
+    if (isMac && copyPaste && k === "v") return true;
+    // Windows/Linux: Ctrl+V / Ctrl+Shift+V. An image on the clipboard is saved
+    // and its path typed in. Otherwise Ctrl+Shift+V pastes text and plain
+    // Ctrl+V reaches the program as before.
     const plainCtrlV = !isMac && e.ctrlKey && !e.shiftKey && !e.altKey && k === "v";
     if ((copyPaste && k === "v") || plainCtrlV) {
       void (async () => {
@@ -90,7 +94,9 @@ export function getTerm(id: string): Term {
 
   // Pasted images and dropped files go to the prompt as file paths.
   el.addEventListener("paste", (e) => {
-    const files = [...(e.clipboardData?.files ?? [])];
+    const cd = e.clipboardData;
+    const files = cd?.files?.length ? [...cd.files]
+      : [...(cd?.items ?? [])].filter((i) => i.kind === "file").map((i) => i.getAsFile()).filter((f): f is File => !!f);
     if (!files.length) return;
     e.preventDefault();
     e.stopPropagation();
@@ -105,6 +111,23 @@ export function getTerm(id: string): Term {
     if (!hasFiles(e)) return;
     e.preventDefault();
     void insertFiles(id, [...e.dataTransfer!.files]);
+  });
+
+  // Claude Code often turns on mouse tracking while still on the normal screen.
+  // xterm would then send the wheel to Claude, which can't scroll the
+  // terminal's history, so the output looked stuck. On the normal screen the
+  // wheel always scrolls history; on the alternate (fullscreen) screen Claude
+  // scrolls itself, so it still gets the wheel there.
+  let wheelRest = 0;
+  term.attachCustomWheelEventHandler((e) => {
+    if (term.modes.mouseTrackingMode === "none" || term.buffer.active.type !== "normal" || e.ctrlKey) return true;
+    const rowPx = rowHeight(term);
+    const px = e.deltaMode === 1 ? e.deltaY * rowPx : e.deltaMode === 2 ? e.deltaY * rowPx * term.rows : e.deltaY;
+    wheelRest += px / rowPx;
+    const lines = Math.trunc(wheelRest);
+    if (lines) { wheelRest -= lines; term.scrollLines(lines); }
+    e.preventDefault();
+    return false;
   });
 
   t = { term, fit, el, lastSize: "" };
@@ -148,6 +171,25 @@ async function insertFiles(id: string, files: File[]) {
     } catch (e) { toast(`${f.name || "file"}: ${errMsg(e)}`, "error"); }
   }
   insertPaths(id, paths);
+}
+
+function rowHeight(term: Terminal): number {
+  const screen = term.element?.querySelector(".xterm-screen") as HTMLElement | null;
+  const h = screen && term.rows ? screen.clientHeight / term.rows : 0;
+  return h > 1 ? h : Math.max(8, term.options.fontSize ?? 13) * (term.options.lineHeight ?? 1) * 1.2;
+}
+
+/** After a terminal's element is moved to another layout, the browser resets
+ *  its scroll position to 0 but xterm still thinks it's where it was, so the
+ *  next wheel jumped to the top. Nudge xterm so it puts the position back. */
+export function resyncScroll(id: string) {
+  const t = terms.get(id);
+  if (!t || !t.el.isConnected) return;
+  const buf = t.term.buffer.active;
+  if (buf.baseY === 0) return; // nothing to scroll
+  const y = buf.viewportY;
+  t.term.scrollToLine(y > 0 ? y - 1 : y + 1);
+  t.term.scrollToLine(y);
 }
 
 export function scheduleFit(id: string) {
