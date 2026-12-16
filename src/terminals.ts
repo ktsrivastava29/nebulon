@@ -8,6 +8,7 @@ import { api, Appearance } from "./api";
 import { toast, errMsg } from "./ui";
 import { TERMINAL_FONT_FALLBACK, DEFAULT_APPEARANCE } from "./themes";
 import { actionFor, isMac } from "./keys";
+import { openLink } from "./links";
 
 interface Term {
   term: Terminal;
@@ -50,7 +51,7 @@ export function getTerm(id: string): Term {
   const fit = new FitAddon();
   term.loadAddon(fit);
   // Links open in the system browser (http/https only, checked again in Rust).
-  term.loadAddon(new WebLinksAddon((e, uri) => { e.preventDefault(); api.openUrl(uri).catch((err) => toast(errMsg(err), "warn")); }));
+  term.loadAddon(new WebLinksAddon((e, uri) => { e.preventDefault(); void openLink(uri); }));
   const el = document.createElement("div");
   el.className = "term-host";
   term.open(el);

@@ -2,6 +2,7 @@
 // itself (the Rust side runs the verified installer and starts it again).
 import { api, UpdateInfo } from "./api";
 import { h, modal, toast, errMsg } from "./ui";
+import { openLink } from "./links";
 
 let found: UpdateInfo | null = null;
 let notify: () => void = () => {};
@@ -40,7 +41,7 @@ function offer(u: UpdateInfo) {
           close();
           toast("Updating… Nebulon will open again in a few seconds.", "info", 30000);
         } }
-      : { label: "Open download page", kind: "primary", onClick: (close) => { void api.openUrl(u.url); close(); } },
+      : { label: "Open download page", kind: "primary", onClick: (close) => { void openLink(u.url); close(); } },
   ]);
 }
 

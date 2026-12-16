@@ -241,6 +241,8 @@ pub struct Settings {
     pub conflict_warnings: bool,
     /// System notifications (Notification Center etc.) when Nebulon isn't in front.
     pub system_notifications: bool,
+    /// Browser (and profile) for links clicked in terminals. None = ask on the next click.
+    pub link_browser: Option<LinkBrowser>,
     pub scrollback_max_bytes: u64,
     pub pass_session_name: bool,
     pub appearance: Appearance,
@@ -328,6 +330,7 @@ impl Default for Settings {
             status_hooks: true,
             conflict_warnings: true,
             system_notifications: true,
+            link_browser: None,
             scrollback_max_bytes: 4 * 1024 * 1024,
             pass_session_name: true,
             appearance: Appearance::default(),
@@ -445,4 +448,13 @@ impl Workspace {
         }
         self.version = WORKSPACE_VERSION;
     }
+}
+
+/// Where terminal links open: a browser id from `browsers::list` ("system" for
+/// the system default) and, for Chromium-family browsers, a profile folder.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LinkBrowser {
+    pub browser: String,
+    pub profile: Option<String>,
 }

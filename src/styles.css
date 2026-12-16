@@ -529,3 +529,11 @@ body.sb-dragging .trash-zone { display: flex; }
 
 /* Drop files on a session */
 .pane.file-drop .term-host { outline: 2px dashed var(--accent); outline-offset: -6px; }
+
+/* Open links with */
+.browser-list { display: flex; flex-direction: column; gap: 2px; max-height: 46vh; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius); padding: 6px; }
+.browser-opt { display: flex; align-items: center; gap: 10px; padding: 7px 9px; border-radius: 6px; cursor: pointer; }
+.browser-opt:hover { background: var(--raise); }
+.browser-opt input { accent-color: var(--accent); margin: 0; }
+.link-url { word-break: break-all; display: flex; align-items: flex-start; gap: 6px; }
+.link-url svg { flex: none; margin-top: 2px; }

@@ -241,8 +241,15 @@ pub async fn open_skills_folder(core: C<'_>) -> Res<()> {
 /// Open a web link from a terminal in the system browser. Only http(s) URLs
 /// are accepted, and the URL is passed as a single argument (no shell).
 #[tauri::command]
-pub async fn open_url(url: String) -> Res<()> {
-    crate::platform::open_url(&url).map_err(e)
+pub async fn open_url(core: C<'_>, url: String) -> Res<()> {
+    let choice = core.workspace().settings.link_browser;
+    crate::browsers::open(&url, choice.as_ref()).map_err(e)
+}
+
+/// Installed browsers and their profiles, for "Open links with".
+#[tauri::command]
+pub async fn list_browsers() -> Res<Vec<crate::browsers::Browser>> {
+    tauri::async_runtime::spawn_blocking(crate::browsers::list).await.map_err(|err| err.to_string())
 }
 
 #[tauri::command]

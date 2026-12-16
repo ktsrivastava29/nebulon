@@ -12,6 +12,7 @@
 //! - [`platform`]   OS differences (PATH, shells, privileges)
 
 pub mod attachments;
+pub mod browsers;
 pub mod changes;
 pub mod claude;
 pub mod cli;
@@ -154,6 +155,7 @@ pub fn run() {
             commands::save_template,
             commands::delete_template,
             commands::check_update,
+            commands::list_browsers,
             commands::side_question,
             commands::save_attachment,
             commands::install_update,

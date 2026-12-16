@@ -72,6 +72,7 @@ export interface Settings {
   statusHooks: boolean;
   conflictWarnings: boolean;
   systemNotifications?: boolean;
+  linkBrowser?: LinkBrowser | null;
   scrollbackMaxBytes: number;
   passSessionName: boolean;
   appearance: Appearance;
@@ -146,6 +147,8 @@ export interface NewSession {
   resumeId?: string | null;
 }
 
+export interface LinkBrowser { browser: string; profile: string | null }
+export interface BrowserInfo { id: string; name: string; profiles: { dir: string; name: string }[] }
 export interface UpdateInfo { current: string; latest: string; available: boolean; notes: string; url: string; canInstall: boolean }
 
 export const api = {
@@ -174,6 +177,7 @@ export const api = {
     return invoke<void>("attach", { id, onData: ch });
   },
   openUrl: (url: string) => invoke<void>("open_url", { url }),
+  listBrowsers: () => invoke<BrowserInfo[]>("list_browsers"),
   sessionChanges: (id: string) => invoke<SessionChanges>("session_changes", { id }),
   fileDiff: (id: string, path: string) => invoke<FileDiff>("file_diff", { id, path }),
   openChangedFile: (id: string, path: string, reveal: boolean) => invoke<boolean>("open_changed_file", { id, path, reveal }),

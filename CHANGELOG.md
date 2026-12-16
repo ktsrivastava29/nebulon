@@ -4,6 +4,11 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-17
+
+### Added
+- Choose the browser for links. The first time you click a link in a terminal, Nebulon asks which browser to use, listing each Chrome, Edge, Brave or Vivaldi profile by name and email, plus Firefox, Safari, Arc and the system default. Every link after that opens there. Change it in Settings → General → Open links with. Browsers and profiles are found locally (each browser's own `Local State` file); nothing is sent anywhere.
+
 ## [0.1.10] - 2026-12-16
 
 ### Added

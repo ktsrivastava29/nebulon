@@ -8,6 +8,7 @@ import { skillsPanel } from "./skills";
 import { THEMES, applyAppearance, DEFAULT_APPEARANCE } from "./themes";
 import { configureTerminals } from "./terminals";
 import { checkForUpdates } from "./update";
+import { linkOptions, currentKey } from "./links";
 import { ACTIONS, ActionId, comboFor, comboFromEvent, pretty, setOverrides } from "./keys";
 
 const EFFORTS: [string, string][] = [["", "Inherit"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Extra high"], ["max", "Max"]];
@@ -36,11 +37,20 @@ export function settingsDialog(startTab = "general") {
   const sb = h("input", { type: "number", min: 1, max: 256, value: String(Math.round(s.scrollbackMaxBytes / 1048576)) });
   const restore = select([["skipDangerous", "Restart running sessions, keep skip-permission ones paused"], ["all", "Restart all running sessions"], ["none", "Restore layout & history only"]], s.restorePolicy);
   const confirmDel = check(s.confirmOnDelete, "Confirm before deleting", "Ask before deleting sessions and clusters.");
+  const linkSel = select([["", "Ask on the next link"], [currentKey(), "Loading browsers…"]], currentKey());
+  api.listBrowsers().then((bs) => {
+    const opts = linkOptions(bs);
+    const cur = linkSel.value;
+    linkSel.replaceChildren(h("option", { value: "" }, "Ask on the next link"), ...opts.map((o) => h("option", { value: o.key }, o.label)));
+    if (cur && !opts.some((o) => o.key === cur)) linkSel.append(h("option", { value: cur }, "Saved browser (not found)"));
+    linkSel.value = cur;
+  }).catch(() => {});
   const general = h("div", { class: "form" },
     section("Claude Code",
       h("div", { class: "grid2" }, field("Claude command", claudeCmd, p.claudePath ? `Found: ${p.claudePath}` : "⚠ not found on PATH — set a full path"), field("Default shell", shell)),
       field("After restart / reboot", restore)),
-    section("Behavior", field("Scrollback kept on disk (MB per session)", sb), confirmDel.el));
+    section("Behavior", field("Scrollback kept on disk (MB per session)", sb), confirmDel.el),
+    section("Links", field("Open links with", linkSel, "Links clicked in a terminal open here. Pick a Chrome, Edge or Brave profile to keep work and personal browsing apart.")));
 
   // ---- Appearance (live)
   const themeGrid = h("div", { class: "theme-grid" });
@@ -219,6 +229,7 @@ export function settingsDialog(startTab = "general") {
         sharedSkills: sharedOn.input.checked,
         statusHooks: hooks.input.checked, peerAwareness: peers.input.checked, passSessionName: names.input.checked, conflictWarnings: conflicts.input.checked, systemNotifications: sysNotify.input.checked,
         appearance: a,
+        linkBrowser: linkSel.value ? (() => { const [browser, profile] = linkSel.value.split("|"); return { browser, profile: profile || null }; })() : null,
       };
       await api.updateSettings(next);
       committed = true;
