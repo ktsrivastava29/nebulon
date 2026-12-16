@@ -47,7 +47,12 @@ export function configureTerminals(a: Appearance, theme: ITheme) {
 export function getTerm(id: string): Term {
   let t = terms.get(id);
   if (t) return t;
-  const term = new Terminal({ ...options(), scrollback: 10000, allowTransparency: false, macOptionIsMeta: true });
+  const term = new Terminal({
+    ...options(), scrollback: 10000, allowTransparency: false, macOptionIsMeta: true,
+    // Real hyperlinks (OSC 8), which Claude Code prints. xterm's default asks
+    // with confirm() and calls window.open, which Nebulon blocks, so clicks did nothing.
+    linkHandler: { activate: (e, uri) => { e.preventDefault(); void openLink(uri); }, allowNonHttpProtocols: false },
+  });
   const fit = new FitAddon();
   term.loadAddon(fit);
   // Links open in the system browser (http/https only, checked again in Rust).

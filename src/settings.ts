@@ -8,7 +8,7 @@ import { skillsPanel } from "./skills";
 import { THEMES, applyAppearance, DEFAULT_APPEARANCE } from "./themes";
 import { configureTerminals } from "./terminals";
 import { checkForUpdates } from "./update";
-import { linkOptions, currentKey, openLink } from "./links";
+import { linkOptions, currentKey, openAppLink } from "./links";
 import { ACTIONS, ActionId, comboFor, comboFromEvent, pretty, setOverrides } from "./keys";
 
 const EFFORTS: [string, string][] = [["", "Inherit"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Extra high"], ["max", "Max"]];
@@ -49,8 +49,16 @@ export function settingsDialog(startTab = "general") {
     section("Claude Code",
       h("div", { class: "grid2" }, field("Claude command", claudeCmd, p.claudePath ? `Found: ${p.claudePath}` : "⚠ not found on PATH — set a full path"), field("Default shell", shell)),
       field("After restart / reboot", restore)),
-    section("Behavior", field("Scrollback kept on disk (MB per session)", sb), confirmDel.el),
-    section("Links", field("Open links with", linkSel, "Links clicked in a terminal open here. Pick a Chrome, Edge or Brave profile to keep work and personal browsing apart.")));
+    section("Behavior", field("Scrollback kept on disk (MB per session)", sb), confirmDel.el));
+
+  // ---- Links
+  const appLinks = select([["system", "System default browser"], ["same", "Same as links in sessions"]], s.appLinksUseLinkBrowser ? "same" : "system");
+  const links = h("div", { class: "form" },
+    section("Links in sessions",
+      field("Open with", linkSel, "Links Claude or a shell prints, when you click them. Pick a Chrome, Edge or Brave profile to keep work and personal browsing apart. “Ask on the next link” shows the choice again."),
+    ),
+    section("Nebulon's own links",
+      field("Open with", appLinks, "What's new, GitHub and the download page. These never ask.")));
 
   // ---- Appearance (live)
   const themeGrid = h("div", { class: "theme-grid" });
@@ -218,15 +226,15 @@ export function settingsDialog(startTab = "general") {
       h("small", { class: "muted" }, "Sessions, notes and settings live in the data folder. Nothing is uploaded anywhere; the only network request is the update check to GitHub.")),
     section("Project",
       h("div", { class: "about-links" },
-        h("button", { class: "btn small", type: "button", onClick: () => openLink("https://github.com/ktsrivastava29/nebulon") }, icon("github", 12), "GitHub"),
-        h("button", { class: "btn small", type: "button", onClick: () => openLink("https://github.com/ktsrivastava29/nebulon/blob/main/CHANGELOG.md") }, icon("note", 12), "What's new"),
-        h("button", { class: "btn small", type: "button", onClick: () => openLink("https://github.com/ktsrivastava29/nebulon/issues") }, icon("info", 12), "Report a problem")),
+        h("button", { class: "btn small", type: "button", onClick: () => openAppLink("https://github.com/ktsrivastava29/nebulon") }, icon("github", 12), "GitHub"),
+        h("button", { class: "btn small", type: "button", onClick: () => openAppLink("https://github.com/ktsrivastava29/nebulon/blob/main/CHANGELOG.md") }, icon("note", 12), "What's new"),
+        h("button", { class: "btn small", type: "button", onClick: () => openAppLink("https://github.com/ktsrivastava29/nebulon/issues") }, icon("info", 12), "Report a problem")),
       h("small", { class: "muted" }, "Open source under the MIT license.")));
 
   // ---- Shell
   const tabs: [string, string, string, HTMLElement][] = [
     ["general", "General", "settings", general], ["appearance", "Appearance", "palette", appearance], ["models", "Models & tokens", "bolt", models],
-    ["safety", "Safety", "shield", safety], ["integration", "Integration", "plug", integration], ["notifications", "Notifications", "bell", notifications], ["skills", "Skills", "sparkle", skills], ["keyboard", "Keyboard", "keyboard", keyboard], ["about", "About", "info", about],
+    ["safety", "Safety", "shield", safety], ["links", "Links", "link", links], ["integration", "Integration", "plug", integration], ["notifications", "Notifications", "bell", notifications], ["skills", "Skills", "sparkle", skills], ["keyboard", "Keyboard", "keyboard", keyboard], ["about", "About", "info", about],
   ];
   const nav = h("nav", { class: "settings-nav" });
   const pane = h("div", { class: "settings-pane" });
@@ -258,6 +266,7 @@ export function settingsDialog(startTab = "general") {
         statusHooks: hooks.input.checked, peerAwareness: peers.input.checked, passSessionName: names.input.checked, conflictWarnings: conflicts.input.checked, systemNotifications: sysNotify.input.checked,
         notify: { needsInput: nInput.input.checked, finished: nDone.input.checked, errors: nErr.input.checked },
         appearance: a,
+        appLinksUseLinkBrowser: appLinks.value === "same",
         linkBrowser: linkSel.value ? (() => { const [browser, profile] = linkSel.value.split("|"); return { browser, profile: profile || null }; })() : null,
       };
       await api.updateSettings(next);

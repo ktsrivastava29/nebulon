@@ -50,7 +50,7 @@ export async function chooseBrowser(url?: string): Promise<LinkBrowser | null> {
     const m = modal(url ? "Open links with…" : "Open links with", h("div", { class: "form" },
       url ? h("p", { class: "muted small link-url" }, icon("link", 12), " ", url.length > 90 ? url.slice(0, 90) + "…" : url) : null,
       list,
-      h("p", { class: "muted small" }, "Nebulon remembers this and opens every link there. Change it any time in Settings → General.")), [
+      h("p", { class: "muted small" }, "Nebulon remembers this and opens every link from your sessions there. Change it any time in Settings → Links.")), [
       { label: "Cancel", onClick: (close) => { close(); finish(null); } },
       { label: url ? "Open" : "Save", kind: "primary", onClick: async (close) => {
         try { await saveLinkChoice(picked.choice); } catch (e) { toast(errMsg(e), "error"); return; }
@@ -60,6 +60,12 @@ export async function chooseBrowser(url?: string): Promise<LinkBrowser | null> {
     ]);
     new MutationObserver((_, obs) => { if (!m.el.isConnected) { obs.disconnect(); finish(null); } }).observe(document.body, { childList: true, subtree: true });
   });
+}
+
+/** Open one of Nebulon's own links (release notes, GitHub). Never asks:
+ *  system default browser, or the links browser if the user chose that. */
+export function openAppLink(url: string) {
+  api.openUrl(url, true).catch((e) => toast(errMsg(e), "warn", 8000));
 }
 
 /** Open a link the user clicked: ask the first time, then always use the saved browser. */

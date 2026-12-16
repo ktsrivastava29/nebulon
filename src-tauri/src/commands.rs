@@ -246,8 +246,10 @@ pub async fn open_skills_folder(core: C<'_>) -> Res<()> {
 /// Open a web link from a terminal in the system browser. Only http(s) URLs
 /// are accepted, and the URL is passed as a single argument (no shell).
 #[tauri::command]
-pub async fn open_url(core: C<'_>, url: String) -> Res<()> {
-    let choice = core.workspace().settings.link_browser;
+pub async fn open_url(core: C<'_>, url: String, app: Option<bool>) -> Res<()> {
+    let s = core.workspace().settings;
+    // Nebulon's own links use the system default unless the user chose otherwise.
+    let choice = if app.unwrap_or(false) && !s.app_links_use_link_browser { None } else { s.link_browser };
     crate::browsers::open(&url, choice.as_ref()).map_err(e)
 }
 

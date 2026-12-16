@@ -149,7 +149,7 @@ pub fn open(url: &str, choice: Option<&LinkBrowser>) -> Result<()> {
     let found = installed()
         .into_iter()
         .find(|f| f.id == choice.browser)
-        .ok_or_else(|| anyhow!("The browser chosen for links ({}) wasn't found. Pick another in Settings → General.", choice.browser))?;
+        .ok_or_else(|| anyhow!("The browser chosen for links ({}) wasn't found. Pick another in Settings → Links.", choice.browser))?;
     let profile = choice.profile.as_deref().filter(|p| valid_profile_dir(p) && found.user_data.is_some());
 
     #[cfg(target_os = "macos")]

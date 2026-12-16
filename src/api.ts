@@ -73,6 +73,7 @@ export interface Settings {
   conflictWarnings: boolean;
   systemNotifications?: boolean;
   linkBrowser?: LinkBrowser | null;
+  appLinksUseLinkBrowser?: boolean;
   notify?: { needsInput: boolean; finished: boolean; errors: boolean };
   scrollbackMaxBytes: number;
   passSessionName: boolean;
@@ -177,7 +178,7 @@ export const api = {
     ch.onmessage = (m) => onData(m instanceof ArrayBuffer ? new Uint8Array(m) : Uint8Array.from(m));
     return invoke<void>("attach", { id, onData: ch });
   },
-  openUrl: (url: string) => invoke<void>("open_url", { url }),
+  openUrl: (url: string, app = false) => invoke<void>("open_url", { url, app }),
   listBrowsers: () => invoke<BrowserInfo[]>("list_browsers"),
   sessionChanges: (id: string) => invoke<SessionChanges>("session_changes", { id }),
   fileDiff: (id: string, path: string) => invoke<FileDiff>("file_diff", { id, path }),

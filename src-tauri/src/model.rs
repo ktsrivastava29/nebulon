@@ -245,6 +245,9 @@ pub struct Settings {
     pub notify: NotifyPrefs,
     /// Browser (and profile) for links clicked in terminals. None = ask on the next click.
     pub link_browser: Option<LinkBrowser>,
+    /// Nebulon's own links (release notes, GitHub) use `link_browser` too;
+    /// otherwise they open in the system default browser.
+    pub app_links_use_link_browser: bool,
     pub scrollback_max_bytes: u64,
     pub pass_session_name: bool,
     pub appearance: Appearance,
@@ -334,6 +337,7 @@ impl Default for Settings {
             system_notifications: true,
             notify: NotifyPrefs::default(),
             link_browser: None,
+            app_links_use_link_browser: false,
             scrollback_max_bytes: 4 * 1024 * 1024,
             pass_session_name: true,
             appearance: Appearance::default(),

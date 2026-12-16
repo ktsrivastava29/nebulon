@@ -4,6 +4,14 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-17
+
+### Fixed
+- Clicking a link that Claude printed did nothing. Claude Code prints real terminal hyperlinks, and the terminal's default for those asked in a hidden dialog and then tried to open a window, which Nebulon blocks. They now open like any other link, in your chosen browser and profile.
+
+### Changed
+- Links have their own tab in Settings → Links, with two choices: links in sessions (the browser and profile you picked; asks once) and Nebulon's own links such as What's new and GitHub (system default browser, or the same as sessions). Nebulon's own links never ask.
+
 ## [0.2.0] - 2026-12-17
 
 A milestone release grouping the 0.1.x updates, plus one fix.
