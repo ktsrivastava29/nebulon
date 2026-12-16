@@ -4,6 +4,24 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-17
+
+A milestone release grouping the 0.1.x updates, plus one fix.
+
+### Fixed
+- "Check for updates" failed with "couldn't reach GitHub … error 403". It used the GitHub API, which allows only 60 requests an hour per internet connection (shared with every other app on it). Nebulon and the install scripts now use github.com's normal release links and the release's own checksum file instead, which have no such limit.
+
+### Highlights since 0.1.4
+- **Update from inside the app**, keeping your sessions.
+- **Notifications**: system notifications (Notification Center on macOS) and a Dock badge when a session needs your approval, finishes or fails while Nebulon is in the background. Choose which in Settings → Notifications. Nothing leaves your computer.
+- **Accurate, instant status**: working / needs approval / ready follow Claude's own screen, including after Esc.
+- **Attach files**: paperclip, drag and drop, or paste a screenshot.
+- **Side questions (btw)** without adding to the session's conversation.
+- **Links open where you want**: pick the browser and Chrome/Edge/Brave profile once.
+- **Sidebar**: select several sessions, drag to move or delete, delete groups with their contents.
+- **Import** Claude Code conversations by pasting a `claude --resume` command.
+- **Fixes**: scrolling that jumped to the top or got stuck, slow paste on macOS, dragging on Windows, files left behind by deleted sessions.
+
 ## [0.1.12] - 2026-12-17
 
 ### Added

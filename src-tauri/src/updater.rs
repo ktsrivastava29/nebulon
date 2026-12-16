@@ -59,8 +59,12 @@ pub fn notes_since(changelog: &str, current: &str) -> String {
 }
 
 fn curl(url: &str) -> Result<String> {
+    curl_with(&["-fsSL"], url)
+}
+
+fn curl_with(flags: &[&str], url: &str) -> Result<String> {
     let mut cmd = Command::new(if cfg!(windows) { "curl.exe" } else { "curl" });
-    cmd.args(["-fsSL", "--proto", "=https", "-m", "20", "-H", "User-Agent: nebulon-updater", "-H", "Accept: application/vnd.github+json", url]);
+    cmd.args(flags).args(["--proto", "=https", "-m", "20", "-H", "User-Agent: nebulon-updater", url]);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -95,11 +99,26 @@ pub fn installed_target(exe: &Path) -> Option<PathBuf> {
     same(&image, &dirs::home_dir()?.join(".local/bin/nebulon")).then_some(image)
 }
 
+/// The tag in a `…/releases/tag/<tag>` URL, if it looks like a version.
+pub fn tag_from_release_url(url: &str) -> Option<String> {
+    let tag = url.trim().rsplit_once("/releases/tag/")?.1.trim_end_matches('/');
+    (tag.starts_with('v') && parse_version(tag).is_some() && tag.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+')))
+        .then(|| tag.to_string())
+}
+
+/// The latest release, from the `releases/latest` redirect on github.com.
+/// Not the GitHub API: that allows only 60 requests an hour per internet
+/// connection, shared with everything else on it, and then refuses (403).
+fn latest_release() -> Result<(String, String)> {
+    let null = if cfg!(windows) { "NUL" } else { "/dev/null" };
+    let target = curl_with(&["-sS", "-o", null, "-w", "%{redirect_url}"], &format!("https://github.com/{REPO}/releases/latest"))?;
+    let tag = tag_from_release_url(&target).ok_or_else(|| anyhow!("couldn't find the latest version on GitHub"))?;
+    Ok((tag, target.trim().to_string()))
+}
+
 pub fn check(exe: &Path) -> Result<UpdateInfo> {
     let current = std::env::var("NEBULON_PRETEND_VERSION").unwrap_or_else(|_| env!("CARGO_PKG_VERSION").to_string());
-    let rel: serde_json::Value = serde_json::from_str(&curl(&format!("https://api.github.com/repos/{REPO}/releases/latest"))?)
-        .context("GitHub sent an unexpected answer")?;
-    let tag = rel["tag_name"].as_str().ok_or_else(|| anyhow!("GitHub sent no release version"))?.to_string();
+    let (tag, url) = latest_release()?;
     let available = is_newer(&tag, &current);
     let notes = if available {
         curl(&format!("https://raw.githubusercontent.com/{REPO}/{tag}/CHANGELOG.md")).map(|c| notes_since(&c, &current)).unwrap_or_default()
@@ -111,7 +130,7 @@ pub fn check(exe: &Path) -> Result<UpdateInfo> {
         latest: tag.trim_start_matches('v').to_string(),
         available,
         notes,
-        url: rel["html_url"].as_str().unwrap_or("https://github.com/ktsrivastava29/nebulon/releases/latest").to_string(),
+        url,
         can_install: installed_target(exe).is_some(),
     })
 }
@@ -221,6 +240,15 @@ mod tests {
         if let Ok(path) = std::env::var("NEBULON_DUMP_HELPER") {
             std::fs::write(path, unix_helper(false)).unwrap();
         }
+    }
+
+    #[test]
+    fn release_redirects() {
+        assert_eq!(tag_from_release_url("https://github.com/o/r/releases/tag/v0.1.12\n").as_deref(), Some("v0.1.12"));
+        assert_eq!(tag_from_release_url("https://github.com/o/r/releases/tag/v1.0.0-beta.1").as_deref(), Some("v1.0.0-beta.1"));
+        assert_eq!(tag_from_release_url("https://github.com/o/r/releases"), None);
+        assert_eq!(tag_from_release_url("https://github.com/o/r/releases/tag/v1.0;rm"), None);
+        assert_eq!(tag_from_release_url(""), None);
     }
 
     #[test]

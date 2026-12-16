@@ -21,27 +21,35 @@ function Install-Nebulon {
 
     if (-not [Environment]::Is64BitOperatingSystem) { throw 'Nebulon needs 64-bit Windows.' }
 
-    $api = if ($env:NEBULON_VERSION) { "https://api.github.com/repos/$repo/releases/tags/$($env:NEBULON_VERSION)" }
-           else { "https://api.github.com/repos/$repo/releases/latest" }
-    Say 'finding the latest release...'
-    $rel = Invoke-RestMethod -Uri $api -Headers $headers
-
-    $asset = $rel.assets | Where-Object { $_.name -like '*_x64-setup.exe' } | Select-Object -First 1
-    $sums  = $rel.assets | Where-Object { $_.name -eq 'SHA256SUMS.txt' } | Select-Object -First 1
-    if (-not $asset) { throw "release $($rel.tag_name) has no Windows installer" }
-    if (-not $sums)  { throw "release $($rel.tag_name) has no SHA256SUMS.txt; refusing to install an unverified file" }
-    foreach ($u in @($asset.browser_download_url, $sums.browser_download_url)) {
-        if ($u -notmatch "^https://github\.com/$([regex]::Escape($repo))/releases/download/") { throw "unexpected download URL: $u" }
+    # No GitHub API (it allows 60 requests an hour per connection): the latest
+    # tag comes from the releases/latest redirect, and the file list from the
+    # release's own SHA256SUMS.txt.
+    if ($env:NEBULON_VERSION) { $tag = $env:NEBULON_VERSION }
+    else {
+        Say 'finding the latest release...'
+        $req = [Net.HttpWebRequest]::Create("https://github.com/$repo/releases/latest")
+        $req.AllowAutoRedirect = $false
+        $req.UserAgent = 'nebulon-installer'
+        $resp = $req.GetResponse()
+        $loc = $resp.Headers['Location']
+        $resp.Close()
+        $tag = ($loc -split '/tag/')[-1]
     }
+    if ($tag -notmatch '^v\d+\.\d+\.\d+') { throw "could not find the latest release (got '$tag')" }
+    $base = "https://github.com/$repo/releases/download/$tag"
+    $sumText = (Invoke-WebRequest -Uri "$base/SHA256SUMS.txt" -Headers $headers -UseBasicParsing).Content
+    if ($sumText -is [byte[]]) { $sumText = [Text.Encoding]::UTF8.GetString($sumText) }
+    $name = ($sumText -split "`n") | ForEach-Object { ($_.Trim() -split '\s+')[-1].TrimStart('*') } | Where-Object { $_ -match '^[A-Za-z0-9._-]+_x64-setup\.exe$' } | Select-Object -First 1
+    if (-not $name) { throw "release $tag has no Windows installer" }
+    $rel = [pscustomobject]@{ tag_name = $tag }
+    $asset = [pscustomobject]@{ name = $name; browser_download_url = "$base/$name" }
 
     $dir = Join-Path ([IO.Path]::GetTempPath()) ("nebulon-install-" + [Guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $dir | Out-Null
     try {
         $exe = Join-Path $dir $asset.name
-        Say "downloading $($asset.name) ($([math]::Round($asset.size / 1MB, 1)) MB)..."
+        Say "downloading $($asset.name)..."
         Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $exe -Headers $headers -UseBasicParsing
-        $sumText = (Invoke-WebRequest -Uri $sums.browser_download_url -Headers $headers -UseBasicParsing).Content
-        if ($sumText -is [byte[]]) { $sumText = [Text.Encoding]::UTF8.GetString($sumText) }
 
         $line = ($sumText -split "`n") | Where-Object { $_ -match "^\s*([0-9a-fA-F]{64})\s+\*?$([regex]::Escape($asset.name))\s*$" } | Select-Object -First 1
         if (-not $line) { throw "no checksum listed for $($asset.name)" }

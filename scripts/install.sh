@@ -32,16 +32,25 @@ main() {
   os=$(uname -s)
   arch=$(uname -m)
 
+  # No GitHub API (it allows 60 requests an hour per connection): the latest
+  # tag comes from the releases/latest redirect, and the file list from the
+  # release's own SHA256SUMS.txt.
   if [ -n "${NEBULON_VERSION:-}" ]; then
-    api="https://api.github.com/repos/$REPO/releases/tags/$NEBULON_VERSION"
+    tag=$NEBULON_VERSION
   else
-    api="https://api.github.com/repos/$REPO/releases/latest"
+    say "finding the latest release..."
+    latest=$(curl -fsS --proto '=https' --tlsv1.2 -o /dev/null -w '%{redirect_url}' -H 'User-Agent: nebulon-installer' "https://github.com/$REPO/releases/latest") \
+      || die "could not reach GitHub"
+    tag=${latest##*/tag/}
   fi
-  say "finding the latest release..."
-  json=$(fetch "$api") || die "could not reach GitHub ($api)"
-  urls=$(printf '%s\n' "$json" | grep -o '"browser_download_url": *"[^"]*"' | sed 's/.*"\(https:[^"]*\)"$/\1/')
-  tag=$(printf '%s\n' "$json" | grep -o '"tag_name": *"[^"]*"' | head -n1 | sed 's/.*"\([^"]*\)"$/\1/')
-  [ -n "$urls" ] || die "release has no downloads"
+  case "$tag" in
+    v[0-9]*) ;;
+    *) die "could not find the latest release (got '$tag')" ;;
+  esac
+  base="https://github.com/$REPO/releases/download/$tag"
+  sums=$(fetch "$base/SHA256SUMS.txt") || die "release $tag has no SHA256SUMS.txt; refusing to install an unverified file"
+  urls=$(printf '%s\n' "$sums" | awk 'NF>=2 {sub(/^\*/, "", $2); print $2}' | grep -E '^[A-Za-z0-9._-]+$' | sed "s#^#$base/#")
+  [ -n "$urls" ] || die "release $tag lists no downloads"
 
   pick() { printf '%s\n' "$urls" | grep -E "$1" | head -n1; }
 
@@ -76,8 +85,7 @@ main() {
   esac
 
   [ -n "${url:-}" ] || die "release $tag has no package for $os/$arch ($format)"
-  sums_url=$(pick '/SHA256SUMS\.txt$')
-  [ -n "$sums_url" ] || die "release $tag has no SHA256SUMS.txt; refusing to install an unverified file"
+  sums_url="$base/SHA256SUMS.txt"
   for u in "$url" "$sums_url"; do
     case "$u" in
       "https://github.com/$REPO/releases/download/"*) ;;
