@@ -76,6 +76,7 @@ export interface Settings {
   appLinksUseLinkBrowser?: boolean;
   copyOnSelect?: boolean;
   autoCopyResponses?: boolean;
+  clickToMoveCursor?: boolean;
   notify?: { needsInput: boolean; finished: boolean; errors: boolean };
   scrollbackMaxBytes: number;
   passSessionName: boolean;

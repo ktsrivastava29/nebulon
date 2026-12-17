@@ -4,6 +4,11 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-17
+
+### Added
+- Click to move the cursor. Clicking on the line you're typing moves the cursor there, in shells and in Claude's prompt (Claude's full-screen mode already did this itself; now it works everywhere). Clicking past the end goes to the end; clicks on other lines don't move it. Turn it off in Settings → General → Behavior.
+
 ## [0.2.4] - 2026-12-17
 
 ### Added

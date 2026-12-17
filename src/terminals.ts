@@ -157,6 +157,44 @@ export function getTerm(id: string): Term {
     e.target?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, composed: true, view: window, detail: e.detail,
       screenX: e.screenX, screenY: e.screenY, clientX: e.clientX, clientY: e.clientY, button: 0, buttons: e.buttons, altKey: true, shiftKey: false, metaKey: e.metaKey, ctrlKey: e.ctrlKey }));
   }, true);
+  // Click to move the cursor on the line you're typing. Programs that use the
+  // mouse (Claude's full-screen mode) place the cursor themselves; for the
+  // rest (shells, Claude's normal mode) a plain click on the input line is
+  // turned into ←/→ presses, like iTerm and VS Code do.
+  let clickFrom: { x: number; y: number } | null = null;
+  el.addEventListener("mousedown", (e) => {
+    clickFrom = e.button === 0 && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey && !mouseApp() ? { x: e.clientX, y: e.clientY } : null;
+  }, true);
+  el.addEventListener("mouseup", (e) => {
+    const from = clickFrom;
+    clickFrom = null;
+    if (!from || e.button !== 0 || replaying || mouseApp() || store.ws.settings.clickToMoveCursor === false) return;
+    if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > 4 || term.hasSelection()) return; // a drag or selection
+    const buf = term.buffer.active;
+    if (buf.type !== "normal" || buf.viewportY !== buf.baseY) return; // scrolled back: not the input line
+    const screen = term.element?.querySelector(".xterm-screen") as HTMLElement | null;
+    if (!screen) return;
+    const r = screen.getBoundingClientRect();
+    const col = Math.floor((e.clientX - r.left) / (r.width / term.cols));
+    const row = Math.floor((e.clientY - r.top) / (r.height / term.rows));
+    if (col < 0 || row < 0 || col >= term.cols || row >= term.rows) return;
+    const cy = buf.cursorY, cx = buf.cursorX;
+    // Only within the logical line holding the cursor (soft-wrapped rows count).
+    const lineOf = (y: number) => buf.getLine(buf.baseY + y);
+    let top = cy, bottom = cy;
+    while (top > 0 && lineOf(top)?.isWrapped) top--;
+    while (bottom + 1 < term.rows && lineOf(bottom + 1)?.isWrapped) bottom++;
+    if (row < top || row > bottom) return;
+    // Don't move past the end of what's typed.
+    const text = (y: number) => lineOf(y)?.translateToString(true) ?? "";
+    const lastCol = row === bottom ? Math.max(text(row).length, row === cy ? cx : 0) : term.cols;
+    const target = Math.min(col, lastCol);
+    const delta = (row - cy) * term.cols + (target - cx);
+    if (!delta || Math.abs(delta) > 2000) return;
+    const key = term.modes.applicationCursorKeysMode ? (delta > 0 ? "\x1bOC" : "\x1bOD") : (delta > 0 ? "\x1b[C" : "\x1b[D");
+    api.write(id, key.repeat(Math.abs(delta))).catch(() => {});
+  });
+
   // Copy on select (Settings → General → Copying): copy once the selection settles.
   let selTimer = 0;
   term.onSelectionChange(() => {

@@ -252,6 +252,8 @@ pub struct Settings {
     pub copy_on_select: bool,
     /// When Claude finishes a turn, copy its answer (formatted).
     pub auto_copy_responses: bool,
+    /// Clicking on the line you're typing moves the cursor there.
+    pub click_to_move_cursor: bool,
     pub scrollback_max_bytes: u64,
     pub pass_session_name: bool,
     pub appearance: Appearance,
@@ -344,6 +346,7 @@ impl Default for Settings {
             app_links_use_link_browser: false,
             copy_on_select: false,
             auto_copy_responses: false,
+            click_to_move_cursor: true,
             scrollback_max_bytes: 4 * 1024 * 1024,
             pass_session_name: true,
             appearance: Appearance::default(),
