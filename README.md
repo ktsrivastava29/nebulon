@@ -70,40 +70,86 @@ Nebulon is a terminal multiplexer built for that workflow:
 
 ## Install
 
-One command. It downloads the latest release, checks its SHA-256 checksum, and installs it with the `nebulon` command on your PATH.
+**Before you start:** install [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and check it works by running `claude` in a terminal. Nebulon runs Claude Code for you; it doesn't replace it.
 
-**Windows** (PowerShell, no admin needed):
+### The easy way: one command (recommended)
+
+It downloads the latest release, checks its SHA-256 checksum, installs it and adds the `nebulon` command. No admin rights needed on Windows or macOS, and no security warnings to click through.
+
+**Windows**
+1. Press the Start button, type **PowerShell** and open it.
+2. Paste this and press Enter:
 
 ```powershell
 irm https://raw.githubusercontent.com/ktsrivastava29/nebulon/main/scripts/install.ps1 | iex
 ```
 
-**macOS / Linux**:
+3. Open **Nebulon** from the Start menu.
+
+**macOS**
+1. Press ⌘ Space, type **Terminal** and open it.
+2. Paste this and press Enter:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/ktsrivastava29/nebulon/main/scripts/install.sh | sh
 ```
 
-Run the same command again to update. You can read both scripts first: [install.ps1](scripts/install.ps1), [install.sh](scripts/install.sh).
+3. Open **Nebulon** from Applications or Launchpad.
+
+**Linux:** the same command as macOS, in any terminal. It installs the `.deb` (Ubuntu, Debian) or `.rpm` (Fedora, openSUSE) and may ask for your password; on other distributions it installs the AppImage without `sudo`.
+
+Want to see what the command does first? Read [install.ps1](scripts/install.ps1) or [install.sh](scripts/install.sh).
+
+### Updating
+
+Nebulon tells you when there's a new version: the status bar shows **Update to x.y.z**. Click it, read what's new, and click **Update now**. Nebulon closes, installs the new version and opens again with your sessions as they were. You can also check any time by clicking the version number in the status bar, or in *Settings → About*.
+
+Running the install command again does the same thing.
+
+### Download the installer instead
+
+Prefer a normal download? Get the file for your computer from **[Releases](../../releases/latest)**:
+
+| Your computer | File |
+|---|---|
+| Windows 10 / 11 | `Nebulon_x.y.z_x64-setup.exe` (or the `.msi`) |
+| Mac with Apple chip (M1 and later) | `Nebulon_x.y.z_aarch64.dmg` |
+| Mac with Intel chip | `Nebulon_x.y.z_x64.dmg` |
+| Linux | `.deb`, `.rpm` or `.AppImage` |
+
+Nebulon isn't signed with a paid Apple or Microsoft certificate yet, so the first launch of a **downloaded** installer shows a warning. It's safe to continue; the checksums for every file are in `SHA256SUMS.txt` on the release page.
+
+- **macOS** ("Nebulon can't be opened" or "is damaged"): open the `.dmg`, drag Nebulon to Applications, then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to the Nebulon message. Or run this once in Terminal:
+  ```sh
+  xattr -dr com.apple.quarantine /Applications/Nebulon.app
+  ```
+- **Windows** ("Windows protected your PC"): click **More info**, then **Run anyway**.
+- **Linux AppImage:** make it executable (`chmod +x Nebulon_*.AppImage`). If it doesn't start, install FUSE 2 (`sudo apt install libfuse2`).
+
+Copies installed from a downloaded `.msi`, `.deb` or `.rpm` can't update themselves; Nebulon shows a link to the download page instead.
 
 <details>
-<summary>Manual download and uninstall</summary>
+<summary>Uninstall</summary>
 
-Or download the installer for your platform from **[Releases](../../releases)**:
+- **Windows:** *Settings → Apps → Nebulon → Uninstall*.
+- **macOS:** drag `Nebulon.app` from Applications to the Bin, and delete `~/.local/bin/nebulon`.
+- **Linux:** `sudo apt remove nebulon` or `sudo dnf remove nebulon`; for the AppImage, delete `~/.local/bin/nebulon`.
 
-| OS | File | Notes |
-|---|---|---|
-| Windows 10/11 | `Nebulon_x.y.z_x64-setup.exe` (per-user, no admin) or `.msi` | WebView2 is preinstalled on Win 11; the installer fetches it on Win 10 if missing. |
-| macOS 12+ | `Nebulon_x.y.z_aarch64.dmg` (Apple Silicon) / `_x64.dmg` (Intel) | Unsigned builds: `xattr -dr com.apple.quarantine /Applications/Nebulon.app` |
-| Linux | `.AppImage` (any distro), `.deb`, `.rpm` | Needs WebKitGTK 4.1 (preinstalled on most desktops). |
-
-**Uninstall:** Windows: *Settings → Apps → Nebulon*. macOS: delete `Nebulon.app` and `~/.local/bin/nebulon`. Linux: `sudo apt remove nebulon` / `sudo dnf remove nebulon`, or delete `~/.local/bin/nebulon` (AppImage). Your sessions stay in the data folder (see below) until you delete it.
+Your sessions, notes and settings stay in the data folder (shown in *Settings → About*) until you delete it.
 
 </details>
 
-**Updating:** Nebulon checks GitHub for a new version when it starts and twice a day (one request to GitHub's public API, nothing else is sent). When there is one, the status bar shows *Update to x.y.z*; click it to see what's new and update. Nebulon closes, installs the new version with the same checksum-verified installer, and opens again with your sessions. You can also check any time from the version number in the status bar, *Settings → About*, or the command palette. Copies installed from a `.deb`, `.rpm` or `.msi` get a link to the download page instead.
+<details>
+<summary>Troubleshooting</summary>
 
-**Requirement:** [Claude Code](https://docs.anthropic.com/en/docs/claude-code) on your `PATH`, or its full path set in *Settings → Claude command*. Nebulon reads your login shell's `PATH`, so a `claude` installed with npm, Homebrew or the native installer is found even when you launch Nebulon from the Dock or Start menu.
+- **"Claude Code not found":** check that `claude` runs in a terminal. If it does, but Nebulon still can't find it, set its full path in *Settings → General → Claude command* (run `where claude` on Windows or `which claude` on macOS/Linux to find it).
+- **The `nebulon` command isn't found right after installing:** open a new terminal window. On macOS/Linux, make sure `~/.local/bin` is on your `PATH`.
+- **"Check for updates" fails:** check your internet connection, or update with the install command above.
+- **Something else:** *Settings → About → Diagnostics log* has the log file to attach to an [issue](../../issues).
+
+</details>
+
+Nebulon itself only connects to the internet to check GitHub for updates; your sessions, notes and files stay on your computer. (Claude Code talks to Anthropic as usual.)
 
 ### Build from source
 
