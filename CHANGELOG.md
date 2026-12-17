@@ -4,6 +4,15 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.2.7] - 2026-12-18
+
+### Added
+- Plain terminals are easy to open: the New session dialog starts with a clear choice between **Claude Code** and **Terminal**, with a field to pick the shell (bash, zsh, pwsh, cmd…). There is also a terminal button in the sidebar header, **New terminal** on the welcome screen, and **Ctrl+Shift+T / ⌘⇧T**, which opens a terminal in the focused session's folder.
+- Terminals are saved like Claude sessions: after a restart they come back in the same folder with the same shell and their earlier output.
+
+### Changed
+- "Open shell here" is now "Open terminal here".
+
 ## [0.2.6] - 2026-12-17
 
 ### Fixed

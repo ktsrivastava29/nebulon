@@ -583,3 +583,13 @@ body.sb-dragging .trash-zone { display: flex; }
 .find-hit-text { font-size: .88em; line-height: 1.45; word-break: break-word; }
 .find-hit mark, .resp-full mark { background: #f5c24266; color: inherit; border-radius: 2px; }
 .resp-full { margin: 0; max-height: 62vh; overflow-y: auto; white-space: pre-wrap; word-break: break-word; font-family: var(--mono, monospace); font-size: .88em; line-height: 1.5; }
+
+/* New session: Claude Code or terminal */
+.kind-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.kind-opt { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--text); text-align: left; cursor: pointer; font: inherit; transition: border-color .15s, background .15s; }
+.kind-opt:hover { border-color: var(--accent-line); }
+.kind-opt.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.kind-opt svg { flex: none; color: var(--muted); }
+.kind-opt.sel svg { color: var(--accent); }
+.kind-text { display: flex; flex-direction: column; gap: 2px; }
+.kind-text small { color: var(--muted); font-size: .84em; }

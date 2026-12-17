@@ -7,7 +7,7 @@ import { icon } from "./icons";
 import { newSessionDialog, sessionSettingsDialog, clusterSettingsDialog, forwardDialog, broadcastDialog, templatesDialog } from "./dialogs";
 import { importConversations } from "./adopt";
 import { settingsDialog } from "./settings";
-import { openPalette } from "./palette";
+import { openPalette, runAction } from "./palette";
 import { clearTerm, disposeTerm } from "./terminals";
 import { comboFor, pretty } from "./keys";
 import { modelMenu, claudeMenu } from "./models";
@@ -156,7 +156,7 @@ export function sessionMenu(s: SessionSpec): MenuItem[] {
     ...(s.kind === "claude" ? [{ label: "Restart with a fresh conversation", icon: "bolt", onClick: () => run(api.restart(s.id, true)) }] : []),
     { sep: true },
     { label: "Forward output to…", icon: "send", hint: pretty(comboFor("forward")), onClick: () => forwardDialog(s.id) },
-    { label: "Open shell here", icon: "terminal", onClick: () => newSessionDialog({ clusterId: s.clusterId, cwd: s.cwd, kind: "shell" }) },
+    { label: "Open terminal here", icon: "terminal", onClick: () => newSessionDialog({ clusterId: s.clusterId, cwd: s.cwd, kind: "shell" }) },
     { label: "Copy folder path", icon: "copy", onClick: () => navigator.clipboard.writeText(s.cwd) },
     { label: "Move to", icon: "folder", submenu: moveTargets(s) },
     { label: "Clear history", icon: "x", onClick: async () => { await api.clearHistory(s.id); clearTerm(s.id); } },
@@ -470,6 +470,7 @@ export function renderSidebar(root: HTMLElement) {
     h("header", { class: "brand" },
       h("span", { class: "logo" }), h("span", { class: "title" }, "Nebulon"),
       h("span", { class: "spacer" }),
+      h("button", { class: "icon-btn", title: `New terminal (${pretty(comboFor("newTerminal"))})`, onClick: () => runAction("newTerminal") }, icon("terminal", 15)),
       h("button", { class: "icon-btn", title: `Command palette (${pretty(comboFor("palette"))})`, onClick: () => openPalette() }, icon("command", 15)),
       h("button", { class: "icon-btn", title: `Import Claude Code conversations from terminals and editors (${pretty(comboFor("importConversations"))})`, onClick: () => importConversations() }, icon("import", 15)),
       h("button", { class: "icon-btn", title: `Templates (${pretty(comboFor("templates"))})`, onClick: () => templatesDialog() }, icon("templates", 15)),

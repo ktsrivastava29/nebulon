@@ -195,6 +195,11 @@ async function boot() {
   registerActions({
     palette: openPalette,
     newSession: () => { const v = store.ws.ui.view; newSessionDialog({ clusterId: v?.kind === "cluster" ? v.id : null, groupId: v?.kind === "group" ? v.id : null }); },
+    newTerminal: () => {
+      const v = store.ws.ui.view;
+      const f = focusedId() ? store.session(focusedId()!) : undefined;
+      newSessionDialog({ kind: "shell", cwd: f?.cwd, clusterId: v?.kind === "cluster" ? v.id : null, groupId: v?.kind === "group" ? v.id : null });
+    },
     newCluster: () => newClusterPrompt(),
     templates: templatesDialog,
     settings: () => settingsDialog(),

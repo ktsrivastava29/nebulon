@@ -6,6 +6,7 @@ export const isMac = navigator.platform.toLowerCase().includes("mac");
 export const ACTIONS = {
   palette: { label: "Command palette", combo: "Mod+Shift+P" },
   newSession: { label: "New session", combo: "Mod+Shift+N" },
+  newTerminal: { label: "New terminal", combo: "Mod+Shift+T" },
   newCluster: { label: "New cluster", combo: "Mod+Shift+G" },
   templates: { label: "Templates", combo: "Mod+Shift+K" },
   settings: { label: "Settings", combo: "Mod+," },

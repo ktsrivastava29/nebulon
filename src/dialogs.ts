@@ -2,7 +2,7 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api, Cluster, PermissionMode, SessionSpec, Template, Layout } from "./api";
 import { store } from "./state";
-import { h, modal, field, select, toast, confirmDialog, errMsg } from "./ui";
+import { h, modal, field, select, toast, confirmDialog, errMsg, ModalHandle } from "./ui";
 import { selection } from "./terminals";
 import { icon } from "./icons";
 import { importConversations } from "./adopt";
@@ -94,7 +94,16 @@ export function newSessionDialog(preset: { clusterId?: string | null; groupId?: 
   const siblings = preset.clusterId ? store.sessionsIn(preset.clusterId) : preset.groupId ? store.sessionsInGroup(preset.groupId) : [];
   const name = h("input", { type: "text", placeholder: "e.g. builder, tester, api-refactor", spellcheck: false });
   const folder = folderInput(preset.cwd ?? siblings[0]?.cwd ?? "");
-  const kind = select([["claude", "Claude Code"], ["shell", "Shell"]], preset.kind ?? "claude");
+  // Claude Code or a plain terminal, chosen up front.
+  const kind = { value: preset.kind ?? "claude" } as { value: "claude" | "shell" };
+  const kindSeg = h("div", { class: "kind-pick" },
+    ...([["claude", "bolt", "Claude Code", "An AI coding session"], ["shell", "terminal", "Terminal", "A normal shell: bash, zsh, PowerShell…"]] as const).map(([v, ic, title, sub]) => {
+      const b = h("button", { type: "button", class: `kind-opt${kind.value === v ? " sel" : ""}`, "data-kind": v },
+        icon(ic, 18), h("span", { class: "kind-text" }, h("b", {}, title), h("small", {}, sub)));
+      b.addEventListener("click", () => { kind.value = v; kindSeg.querySelectorAll(".kind-opt").forEach((x) => x.classList.toggle("sel", x === b)); applyKind(); });
+      return b;
+    }));
+  const shellIn = h("input", { type: "text", placeholder: "default (your login shell)", spellcheck: false });
   const place = placeSelect(preset.clusterId ?? null, preset.groupId ?? null);
   const role = roleInput(null);
   const model = modelPicker(null);
@@ -111,26 +120,38 @@ export function newSessionDialog(preset: { clusterId?: string | null; groupId?: 
     h("small", { class: "form-hint" }, "Inherit falls back to role routing, then cluster, then Settings → Models. You can also switch a running session's model from its model chip."),
     field("Permission mode", mode.el),
     field("Initial prompt", prompt));
-  kind.addEventListener("change", () => claudeOnly.classList.toggle("hidden", kind.value !== "claude"));
-  if ((preset.kind ?? "claude") !== "claude") claudeOnly.classList.add("hidden");
+  const shellOnly = h("div", { class: "form shell-only" },
+    field("Shell", shellIn, "Leave empty for your usual shell, or type one: bash -l, zsh, pwsh, cmd…"));
+  const importLink = h("button", { class: "linkish", type: "button", onClick: () => { nsModal?.close(); importConversations(); } },
+    icon("terminal", 13), " Continue a Claude conversation you started outside Nebulon…");
+  const applyKind = () => {
+    const claude = kind.value === "claude";
+    claudeOnly.classList.toggle("hidden", !claude);
+    shellOnly.classList.toggle("hidden", claude);
+    importLink.classList.toggle("hidden", !claude);
+    name.placeholder = claude ? "e.g. builder, tester, api-refactor" : "e.g. server, tests, git";
+    const t = nsModal?.el.querySelector(".modal-head h2");
+    if (t) t.textContent = claude ? "New session" : "New terminal";
+  };
 
   const body = h("div", { class: "form" },
-    h("div", { class: "grid2" }, field("Name", name), field("Type", kind)),
-    field("Folder", folder.el, "Tip: pick the exact subproject folder so Claude stays focused on it."),
+    kindSeg,
+    field("Name", name),
+    field("Folder", folder.el, "Tip: pick the exact project folder: Claude stays focused on it, and a terminal opens there."),
     field("Put in", place.el),
     claudeOnly,
+    shellOnly,
     h("label", { class: "check" }, isolate, h("span", {}, "Isolate in a new git worktree", h("small", {}, "Own branch + checkout under .nebulon/worktrees — parallel sessions can't clobber each other's edits"))),
     h("label", { class: "check" }, start, h("span", {}, "Start now")));
 
-  body.prepend(h("button", { class: "linkish", type: "button", onClick: () => { nsModal.close(); importConversations(); } },
-    icon("terminal", 13), " Continue a Claude conversation you started outside Nebulon…"));
-  const nsModal = modal("New session", body, [
+  body.prepend(importLink);
+  const nsModal: ModalHandle | undefined = modal(kind.value === "claude" ? "New session" : "New terminal", body, [
     { label: "Cancel", onClick: (c) => c() },
     { label: "Create", kind: "primary", onClick: async (close) => {
       const s = await api.createSession({
         name: name.value, cwd: folder.get(), clusterId: place.clusterId(), groupId: place.groupId(), kind: kind.value as "claude" | "shell",
         role: role.get(), model: model.get(), permissionMode: mode.get(), effort: nn(effort.value),
-        initialPrompt: nn(prompt.value), shell: null, isolate: isolate.checked, start: start.checked,
+        initialPrompt: nn(prompt.value), shell: kind.value === "shell" ? nn(shellIn.value) : null, isolate: isolate.checked, start: start.checked,
       });
       close();
       await store.refresh();
@@ -139,6 +160,8 @@ export function newSessionDialog(preset: { clusterId?: string | null; groupId?: 
       store.setView(stays ? v : { kind: "session", id: s.id });
     } },
   ]);
+  applyKind();
+  setTimeout(() => name.focus(), 30);
 }
 
 export function sessionSettingsDialog(id: string) {

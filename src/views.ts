@@ -131,6 +131,7 @@ function welcome() {
     !p.claudePath ? h("p", { class: "warn-box" }, icon("warn", 14), " Claude Code CLI not found on PATH. Install it, or set its full path in Settings.") : null,
     h("div", { class: "row center" },
       h("button", { class: "btn primary lg", onClick: () => newSessionDialog() }, icon("plus", 15), "New session"),
+      h("button", { class: "btn lg", onClick: () => newSessionDialog({ kind: "shell" }) }, icon("terminal", 15), "New terminal"),
       h("button", { class: "btn lg", onClick: () => templatesDialog() }, icon("templates", 15), "Start from a template")),
     h("button", { class: "linkish", onClick: () => importConversations() }, icon("terminal", 13), " Already using Claude Code in a terminal? Import those conversations"),
     h("div", { class: "shortcuts" },
