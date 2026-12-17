@@ -4,6 +4,11 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.2.6] - 2026-12-17
+
+### Fixed
+- The usage button opened Claude's usage panel but a second click didn't close it (seen on macOS). Closing depended on recognising the panel from a copy of the screen kept in the background. Nebulon now remembers that it opened the panel (until you type) and checks what the terminal actually shows, so the second click closes it. Moving the mouse over the terminal doesn't reset this; pressing Esc yourself does, so the next click opens it again.
+
 ## [0.2.5] - 2026-12-17
 
 ### Added

@@ -4,7 +4,7 @@
 import { api, SessionSpec } from "./api";
 import { store } from "./state";
 import { h, toast, errMsg, MenuItem, confirmDialog } from "./ui";
-import { focusTerm } from "./terminals";
+import { focusTerm, visibleText, markUsage, usageMarked } from "./terminals";
 
 export const MODEL_PRESETS: [string, string][] = [
   ["opus", "Opus"],
@@ -35,34 +35,41 @@ export function modelPicker(value: string | null, inheritLabel = "Inherit") {
 
 const label = (m: string | null) => MODEL_PRESETS.find(([v]) => v === m)?.[1] ?? m ?? "Claude's default";
 
-/** Type a slash command into a running Claude session. */
-export async function claudeCommand(s: SessionSpec, cmd: string) {
+/** Type a slash command into a running Claude session. True if it was sent. */
+export async function claudeCommand(s: SessionSpec, cmd: string): Promise<boolean> {
   const st = store.status(s.id);
-  if (!st.running) { toast(`“${s.name}” is not running. Start it first.`, "warn"); return; }
-  if (st.status === "waiting") { toast(`“${s.name}” is waiting for your answer. Reply first, then try again.`, "warn"); return; }
-  if (st.status === "working") { toast(`“${s.name}” is busy. Try again when it's ready.`, "warn"); return; }
+  if (!st.running) { toast(`“${s.name}” is not running. Start it first.`, "warn"); return false; }
+  if (st.status === "waiting") { toast(`“${s.name}” is waiting for your answer. Reply first, then try again.`, "warn"); return false; }
+  if (st.status === "working") { toast(`“${s.name}” is busy. Try again when it's ready.`, "warn"); return false; }
+  let sent = true;
   try {
     await api.sendText(s.id, cmd, true);
-  } catch (e) { toast(errMsg(e), "error"); }
+  } catch (e) { sent = false; toast(errMsg(e), "error"); }
   focusTerm(s.id);
+  return sent;
 }
 
-/** True when Claude's usage/status panel is on screen (its prompt is hidden behind it). */
-async function usagePanelOpen(id: string): Promise<boolean> {
-  const lines = (await api.readScreen(id, 60).catch(() => "")).split("\n").filter((l) => l.trim());
-  const tail = lines.slice(-8).join("\n");
-  const promptVisible = /❯|for shortcuts/.test(tail);
+/** True when Claude's usage panel is on screen, judged from what the terminal
+ *  shows (its prompt is hidden behind the panel). */
+function usagePanelVisible(id: string): boolean {
+  const lines = visibleText(id).filter((l) => l.trim());
+  if (!lines.length) return false;
+  const promptVisible = /❯|for shortcuts/.test(lines.slice(-8).join("\n"));
   return !promptVisible && /Current (session|week)|Usage credits|What's contributing|Settings\s+Status\s+Config/.test(lines.join("\n"));
 }
 
-/** Usage button: opens `/usage`, or closes the panel if it is already open. */
+/** Usage button: opens `/usage`, or closes the panel if it is open. Nebulon
+ *  remembers that it opened the panel (until you type), so closing doesn't
+ *  depend on recognising Claude's screen. */
 export async function toggleUsage(s: SessionSpec) {
-  if (store.status(s.id).running && (await usagePanelOpen(s.id))) {
+  const running = store.status(s.id).running;
+  if (running && (usageMarked(s.id) || usagePanelVisible(s.id))) {
+    markUsage(s.id, false);
     await api.write(s.id, "\x1b").catch((e) => toast(errMsg(e), "error"));
     focusTerm(s.id);
     return;
   }
-  await claudeCommand(s, "/usage");
+  if (await claudeCommand(s, "/usage")) markUsage(s.id, true);
 }
 
 /**

@@ -105,7 +105,13 @@ export function getTerm(id: string): Term {
   // (cursor position, device attributes, focus). Those answers must not reach
   // the live process as input, so drop everything until replay has finished.
   let replaying = true;
-  term.onData((d) => { if (!replaying) api.write(id, d).catch(() => {}); });
+  term.onData((d) => {
+    if (replaying) return;
+    // Typing (not mouse reports, which Claude gets on every move) means the
+    // usage panel may have been closed or left behind.
+    if (!/^\x1b\[(<|M)/.test(d)) usageOpen.delete(id);
+    api.write(id, d).catch(() => {});
+  });
   term.onBinary((d) => { if (!replaying) api.write(id, d).catch(() => {}); });
 
   // Pasted images and dropped files go to the prompt as file paths.
@@ -301,6 +307,22 @@ function fitNow(id: string) {
 }
 
 export function getSearch(id: string): SearchAddon | undefined { return terms.get(id)?.search; }
+
+/** The rows the terminal shows right now, as text. */
+export function visibleText(id: string): string[] {
+  const t = terms.get(id);
+  if (!t) return [];
+  const buf = t.term.buffer.active;
+  const out: string[] = [];
+  for (let y = 0; y < t.term.rows; y++) out.push(buf.getLine(buf.viewportY + y)?.translateToString(true) ?? "");
+  return out;
+}
+
+// Sessions where Nebulon opened Claude's usage panel and you haven't typed
+// since, so the usage button knows to close it.
+const usageOpen = new Set<string>();
+export const markUsage = (id: string, open: boolean) => { if (open) usageOpen.add(id); else usageOpen.delete(id); };
+export const usageMarked = (id: string) => usageOpen.has(id);
 export function focusTerm(id: string) { terms.get(id)?.term.focus(); }
 export function selection(id: string): string { return terms.get(id)?.term.getSelection() ?? ""; }
 export function clearTerm(id: string) { terms.get(id)?.term.clear(); }

@@ -1,6 +1,6 @@
 [package]
 name = "nebulon"
-version = "0.2.5"
+version = "0.2.6"
 description = "Lightweight terminal orchestrator for parallel Claude Code sessions"
 authors = ["Nebulon contributors"]
 license = "MIT"
