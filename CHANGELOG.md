@@ -4,6 +4,12 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.2.4] - 2026-12-17
+
+### Added
+- Find in a session with Ctrl+F (⌘F on macOS). Every match is highlighted, the bar shows "3 of 12", Enter / Shift+Enter (or ↓ / ↑) move between matches, "Aa" matches case, Esc closes.
+- Claude sessions also have "Whole conversation": it searches every prompt and response in the session, not just what is on screen (in Claude's full-screen mode the terminal only holds the current screen). Click a result to read the whole response with the matches highlighted, and copy it.
+
 ## [0.2.3] - 2026-12-17
 
 ### Added

@@ -563,3 +563,23 @@ body.sb-dragging .trash-zone { display: flex; }
 .resp-preview { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: var(--mono, monospace); font-size: .84em; color: var(--muted); }
 .resp-actions { display: flex; gap: 8px; }
 .resp-actions .btn { gap: 6px; }
+
+/* Find (Ctrl+F) */
+.find-bar { position: absolute; top: 6px; right: 14px; z-index: 6; width: min(460px, calc(100% - 28px)); background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: 0 8px 28px rgb(0 0 0 / .45); padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+.find-row { display: flex; align-items: center; gap: 6px; }
+.find-row > svg { color: var(--muted); flex: none; margin-left: 4px; }
+.find-row input { flex: 1; min-width: 0; height: 28px; background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 0 8px; font: inherit; }
+.find-row input:focus { outline: none; border-color: var(--accent); }
+.find-count { color: var(--muted); font-size: .82em; white-space: nowrap; min-width: 4.5em; text-align: right; }
+.find-opt { height: 26px; padding: 0 7px; border-radius: 6px; border: 1px solid transparent; background: none; color: var(--muted); font-weight: 600; font-size: .82em; cursor: pointer; }
+.find-opt.on { color: var(--accent); border-color: var(--accent-line); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.find-row .icon-btn.up svg { transform: rotate(180deg); }
+.find-mode { align-self: flex-start; }
+.find-results { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow-y: auto; }
+.find-results:empty { display: none; }
+.find-hit { text-align: left; display: flex; flex-direction: column; gap: 3px; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer; font: inherit; }
+.find-hit:hover { border-color: var(--accent-line); }
+.find-hit-prompt { font-size: .8em; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find-hit-text { font-size: .88em; line-height: 1.45; word-break: break-word; }
+.find-hit mark, .resp-full mark { background: #f5c24266; color: inherit; border-radius: 2px; }
+.resp-full { margin: 0; max-height: 62vh; overflow-y: auto; white-space: pre-wrap; word-break: break-word; font-family: var(--mono, monospace); font-size: .88em; line-height: 1.5; }

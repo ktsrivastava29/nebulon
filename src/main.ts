@@ -18,6 +18,7 @@ import { watchUpdates } from "./update";
 import { initFocus, appFocused } from "./osnotify";
 import { initBtw, renderBtw, toggleBtw, isOpen as btwOpen } from "./btw";
 import { copyLastResponse } from "./copyresp";
+import { openFind } from "./search";
 
 // Never open in-app popup windows; links go through api.openUrl instead.
 window.open = () => null;
@@ -201,6 +202,7 @@ async function boot() {
     toggleChanges: () => toggleChanges(),
     toggleNotes: () => toggleNotes(),
     sideQuestion: () => toggleBtw(),
+    find: () => openFind(focusedId()),
     copyResponse: () => { const c = focusedId(); if (c && store.session(c)?.kind === "claude") void copyLastResponse(c); },
     importConversations: () => importConversations(),
     nextSession: () => cycle(1),

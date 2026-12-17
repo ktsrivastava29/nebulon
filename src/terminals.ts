@@ -4,6 +4,7 @@
 import { Terminal, ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
+import { SearchAddon } from "@xterm/addon-search";
 import { api, Appearance } from "./api";
 import { toast, errMsg } from "./ui";
 import { TERMINAL_FONT_FALLBACK, DEFAULT_APPEARANCE } from "./themes";
@@ -14,6 +15,7 @@ import { store } from "./state";
 interface Term {
   term: Terminal;
   fit: FitAddon;
+  search: SearchAddon;
   el: HTMLElement;
   lastSize: string;
   resizeTimer?: number;
@@ -53,12 +55,16 @@ export function getTerm(id: string): Term {
     // When a program uses the mouse (Claude Code does), holding Option (macOS)
     // or Shift (elsewhere) while dragging still selects text.
     macOptionClickForcesSelection: true,
+    // Needed for find (Ctrl+F) to highlight every match.
+    allowProposedApi: true,
     // Real hyperlinks (OSC 8), which Claude Code prints. xterm's default asks
     // with confirm() and calls window.open, which Nebulon blocks, so clicks did nothing.
     linkHandler: { activate: (e, uri) => { e.preventDefault(); void openLink(uri); }, allowNonHttpProtocols: false },
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
+  const search = new SearchAddon();
+  term.loadAddon(search);
   // Links open in the system browser (http/https only, checked again in Rust).
   term.loadAddon(new WebLinksAddon((e, uri) => { e.preventDefault(); void openLink(uri); }));
   const el = document.createElement("div");
@@ -176,7 +182,7 @@ export function getTerm(id: string): Term {
     return true;
   });
 
-  t = { term, fit, el, lastSize: "" };
+  t = { term, fit, search, el, lastSize: "" };
   terms.set(id, t);
   api.attach(id, (bytes) => {
     if (bytes.length === 0) term.write("", () => { replaying = false; }); // end-of-history marker
@@ -256,6 +262,7 @@ function fitNow(id: string) {
   }
 }
 
+export function getSearch(id: string): SearchAddon | undefined { return terms.get(id)?.search; }
 export function focusTerm(id: string) { terms.get(id)?.term.focus(); }
 export function selection(id: string): string { return terms.get(id)?.term.getSelection() ?? ""; }
 export function clearTerm(id: string) { terms.get(id)?.term.clear(); }

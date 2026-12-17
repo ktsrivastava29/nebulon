@@ -409,7 +409,7 @@ pub async fn session_responses(core: C<'_>, id: String, limit: Option<usize>) ->
         let cid = spec.claude_session_id.ok_or("This session has no Claude conversation yet.")?;
         let path = crate::responses::transcript_path(&core.env.home, &spec.cwd, &cid)
             .ok_or("Claude hasn't saved this conversation yet. Send a prompt first.")?;
-        Ok(crate::responses::recent(&path, limit.unwrap_or(1).clamp(1, 50)))
+        Ok(crate::responses::recent(&path, limit.unwrap_or(1).clamp(1, 500)))
     })
     .await
     .map_err(|err| err.to_string())?

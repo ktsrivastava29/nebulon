@@ -61,6 +61,7 @@ Nebulon is a terminal multiplexer built for that workflow:
 - **Notes.** Press `Ctrl+Shift+O` (or click *Notes* in the status bar) for a scratchpad beside your terminals: jot down whatever comes to mind while you work, without opening another app. Notes are saved as you type, searchable, pinnable, and kept as plain `.md` files you can open anywhere.
 - **Attach files.** Click the paperclip on a Claude session to pick files, drop files onto its terminal, or paste a screenshot with `Ctrl+V`. Their paths go into the prompt and images arrive as images (`[Image #1]`).
 - **Copy responses with formatting.** The copy button on a Claude session (Ctrl+Alt+C) copies Claude's last answer as written: Docs, Notion and email keep headings, lists and code; editors and Slack get Markdown. Right-click it for older answers or plain text. Optional in *Settings → General → Copying*: copy on select, and auto-copy every answer when Claude finishes.
+- **Find (Ctrl+F / ⌘F).** Search a session with every match highlighted. In Claude sessions, *Whole conversation* searches every prompt and response, even ones no longer on screen.
 - **Side questions (btw).** Press `Ctrl+Shift+Y` (or the chat icon on a session) to open a side panel and ask about what the session is doing, without interrupting it. Claude sees the session's conversation and can read its files, but the question is never added to the session and nothing is edited (a throwaway, read-only fork that isn't saved).
 - **System notifications.** When Nebulon is in the background or minimised, a session that needs your input, finishes or fails shows a macOS / Windows / Linux notification, and the Dock/taskbar icon shows how many are waiting. Settings → Integration to turn off.
 - **Links open where you want.** The first link you click asks which browser and which Chrome/Edge/Brave profile to use; after that every link opens there. Change it in Settings → Links.
@@ -183,6 +184,7 @@ Or open **Templates** (▦) and pick **Builder + Tester**, which sets up the sam
 | `Ctrl+Shift+O` | Notes |
 | `Ctrl+Shift+Y` | Side question (btw) |
 | `Ctrl+Alt+C` | Copy Claude's last response |
+| `Ctrl+F` | Find in session |
 | `Ctrl+Shift+H` | Import Claude Code conversations |
 | `Ctrl+Shift+K` | Templates |
 | `Ctrl+Shift+C / V` | Copy / paste in the terminal |
