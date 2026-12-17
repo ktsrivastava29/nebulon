@@ -60,7 +60,12 @@ impl Notifier {
         let prev = self.last.lock().insert(id.clone(), info.clone());
         let Some(kind) = classify(prev.as_ref(), &info) else { return };
         let (app, me) = (app.clone(), self.clone());
-        std::thread::spawn(move || me.notify(&app, &id, kind, info.detail.as_deref()));
+        std::thread::spawn(move || {
+            if kind == Kind::Finished {
+                auto_copy(&app, &id);
+            }
+            me.notify(&app, &id, kind, info.detail.as_deref());
+        });
     }
 
     fn notify(&self, app: &AppHandle, id: &str, kind: Kind, detail: Option<&str>) {
@@ -105,6 +110,33 @@ impl Notifier {
                 let _ = win.request_user_attention(None);
             }
         }
+    }
+}
+
+/// "Auto-copy Claude's answer": put the response that just finished on the
+/// clipboard (HTML plus Markdown). Done here rather than in the page, which
+/// may not write to the clipboard while another app is in front, and is
+/// paused while minimised.
+fn auto_copy(app: &AppHandle, id: &str) {
+    use tauri::Emitter;
+    use tauri_plugin_clipboard_manager::ClipboardExt;
+    let Some(core) = app.try_state::<Arc<Core>>() else { return };
+    let ws = core.workspace();
+    if !ws.settings.auto_copy_responses {
+        return;
+    }
+    let Some(spec) = ws.sessions.iter().find(|s| s.id == id) else { return };
+    let Some(cid) = spec.claude_session_id.as_deref() else { return };
+    let Some(path) = crate::responses::transcript_path(&core.env.home, &spec.cwd, cid) else { return };
+    // The Stop hook can arrive a moment before Claude's last line is on disk.
+    std::thread::sleep(std::time::Duration::from_millis(400));
+    let Some(r) = crate::responses::recent(&path, 1).into_iter().next() else { return };
+    let html = crate::responses::to_html(&r.text);
+    match app.clipboard().write_html(html, Some(r.text.clone())) {
+        Ok(()) => {
+            let _ = app.emit("response-copied", serde_json::json!({ "id": id, "lines": r.text.lines().count() }));
+        }
+        Err(e) => crate::diag::info(format!("auto-copy failed: {e}")),
     }
 }
 

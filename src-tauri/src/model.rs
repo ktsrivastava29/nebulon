@@ -248,6 +248,10 @@ pub struct Settings {
     /// Nebulon's own links (release notes, GitHub) use `link_browser` too;
     /// otherwise they open in the system default browser.
     pub app_links_use_link_browser: bool,
+    /// Selecting text in a terminal copies it.
+    pub copy_on_select: bool,
+    /// When Claude finishes a turn, copy its answer (formatted).
+    pub auto_copy_responses: bool,
     pub scrollback_max_bytes: u64,
     pub pass_session_name: bool,
     pub appearance: Appearance,
@@ -338,6 +342,8 @@ impl Default for Settings {
             notify: NotifyPrefs::default(),
             link_browser: None,
             app_links_use_link_browser: false,
+            copy_on_select: false,
+            auto_copy_responses: false,
             scrollback_max_bytes: 4 * 1024 * 1024,
             pass_session_name: true,
             appearance: Appearance::default(),

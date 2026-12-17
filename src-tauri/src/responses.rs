@@ -122,6 +122,15 @@ pub fn parse(jsonl: &str) -> Vec<Response> {
     out
 }
 
+/// Markdown → HTML for pasting into Docs, Notion or email.
+pub fn to_html(md: &str) -> String {
+    use pulldown_cmark::{html, Options, Parser};
+    let opts = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
+    let mut out = String::from("<meta charset=\"utf-8\">");
+    html::push_html(&mut out, Parser::new_ext(md, opts));
+    out
+}
+
 /// The most recent `limit` responses, newest first.
 pub fn recent(path: &Path, limit: usize) -> Vec<Response> {
     let mut all = parse(&read_tail(path));
@@ -156,6 +165,14 @@ mod tests {
         assert_eq!(r[0].at.as_deref(), Some("T2"));
         assert_eq!(r[1].prompt.as_deref(), Some("second one"));
         assert_eq!(r[1].text, "Done.");
+    }
+
+    #[test]
+    fn html_keeps_structure() {
+        let h = to_html("## Setup\n\n- a\n- `b`\n\n```python\nprint(1)\n```\n\n| x | y |\n|---|---|\n| 1 | 2 |\n");
+        for part in ["<h2>Setup</h2>", "<li>a</li>", "<code>b</code>", "<pre><code class=\"language-python\">print(1)", "<table>"] {
+            assert!(h.contains(part), "missing {part} in {h}");
+        }
     }
 
     #[test]

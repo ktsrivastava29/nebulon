@@ -4,6 +4,17 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.2.3] - 2026-12-17
+
+### Added
+- Settings → General → Copying, both off by default:
+  - **Copy on select**: selecting text in a shell copies it right away.
+  - **Auto-copy Claude's answers**: when Claude finishes, its answer goes to the clipboard with formatting (like the copy button), also while Nebulon is in the background or minimised.
+
+### Fixed
+- Dragging to select text in a Claude session never reached the clipboard. Claude selects and copies by itself (it sends the text with the terminal "set clipboard" code, OSC 52), which Nebulon ignored. Nebulon now copies it. Programs can only write the clipboard this way, never read it.
+- macOS: holding Option (or Shift) while dragging now selects text natively even when a program uses the mouse.
+
 ## [0.2.2] - 2026-12-17
 
 ### Added

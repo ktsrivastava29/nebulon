@@ -91,6 +91,10 @@ async function boot() {
   initChanges(changes, () => refreshPaneChrome());
   watchOutside(() => render());
   watchUpdates(() => render());
+  api.onResponseCopied((id, lines) => {
+    const s = store.session(id);
+    toast(`Copied ${s ? s.name + "'s" : "Claude's"} answer (${lines} line${lines === 1 ? "" : "s"})`, "ok", 3000);
+  }).catch(() => {});
   initBtw(btwEl, () => { applySidebar(); refreshPaneChrome(); });
   initNotes(notesEl, () => { applySidebar(); renderStatusBar(statusbar); });
 

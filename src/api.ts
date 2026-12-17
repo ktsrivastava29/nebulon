@@ -74,6 +74,8 @@ export interface Settings {
   systemNotifications?: boolean;
   linkBrowser?: LinkBrowser | null;
   appLinksUseLinkBrowser?: boolean;
+  copyOnSelect?: boolean;
+  autoCopyResponses?: boolean;
   notify?: { needsInput: boolean; finished: boolean; errors: boolean };
   scrollbackMaxBytes: number;
   passSessionName: boolean;
@@ -186,6 +188,7 @@ export const api = {
   fileDiff: (id: string, path: string) => invoke<FileDiff>("file_diff", { id, path }),
   openChangedFile: (id: string, path: string, reveal: boolean) => invoke<boolean>("open_changed_file", { id, path, reveal }),
   clearChanges: (id: string) => invoke<void>("clear_changes", { id }),
+  onResponseCopied: (cb: (id: string, lines: number) => void) => listen<{ id: string; lines: number }>("response-copied", (e) => cb(e.payload.id, e.payload.lines)),
   onFiles: (cb: (id: string, path: string | null) => void) => listen<{ id: string; path: string | null }>("session-files", (e) => cb(e.payload.id, e.payload.path)),
   listSkills: () => invoke<SkillInfo[]>("list_skills"),
   listPersonalSkills: () => invoke<SkillInfo[]>("list_personal_skills"),

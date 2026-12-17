@@ -1,6 +1,6 @@
 [package]
 name = "nebulon"
-version = "0.2.2"
+version = "0.2.3"
 description = "Lightweight terminal orchestrator for parallel Claude Code sessions"
 authors = ["Nebulon contributors"]
 license = "MIT"
@@ -39,6 +39,8 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
 # Pure-Rust inflate (miniz_oxide, already used by the app) for reading skill .zip files.
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 tauri-plugin-notification = "2"
+tauri-plugin-clipboard-manager = "2"
+pulldown-cmark = { version = "0.12", default-features = false, features = ["html"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

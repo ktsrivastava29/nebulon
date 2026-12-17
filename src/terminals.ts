@@ -9,6 +9,7 @@ import { toast, errMsg } from "./ui";
 import { TERMINAL_FONT_FALLBACK, DEFAULT_APPEARANCE } from "./themes";
 import { actionFor, isMac } from "./keys";
 import { openLink } from "./links";
+import { store } from "./state";
 
 interface Term {
   term: Terminal;
@@ -49,6 +50,9 @@ export function getTerm(id: string): Term {
   if (t) return t;
   const term = new Terminal({
     ...options(), scrollback: 10000, allowTransparency: false, macOptionIsMeta: true,
+    // When a program uses the mouse (Claude Code does), holding Option (macOS)
+    // or Shift (elsewhere) while dragging still selects text.
+    macOptionClickForcesSelection: true,
     // Real hyperlinks (OSC 8), which Claude Code prints. xterm's default asks
     // with confirm() and calls window.open, which Nebulon blocks, so clicks did nothing.
     linkHandler: { activate: (e, uri) => { e.preventDefault(); void openLink(uri); }, allowNonHttpProtocols: false },
@@ -134,6 +138,42 @@ export function getTerm(id: string): Term {
     if (lines) { wheelRest -= lines; term.scrollLines(lines); }
     e.preventDefault();
     return false;
+  });
+
+  // Native selection while a program uses the mouse (Claude's full-screen
+  // mode selects by itself on a plain drag; see OSC 52 below). macOS: xterm
+  // only accepts Option+drag, so Shift+drag (what people try first) becomes it.
+  const mouseApp = () => term.modes.mouseTrackingMode !== "none";
+  el.addEventListener("mousedown", (e) => {
+    if (!isMac || !e.isTrusted || e.button !== 0 || !e.shiftKey || e.altKey || !mouseApp()) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    e.target?.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, composed: true, view: window, detail: e.detail,
+      screenX: e.screenX, screenY: e.screenY, clientX: e.clientX, clientY: e.clientY, button: 0, buttons: e.buttons, altKey: true, shiftKey: false, metaKey: e.metaKey, ctrlKey: e.ctrlKey }));
+  }, true);
+  // Copy on select (Settings → General → Copying): copy once the selection settles.
+  let selTimer = 0;
+  term.onSelectionChange(() => {
+    if (!store.ws.settings.copyOnSelect) return;
+    clearTimeout(selTimer);
+    selTimer = window.setTimeout(() => {
+      const text = term.getSelection();
+      if (text.trim()) navigator.clipboard.writeText(text).catch(() => {});
+    }, 250);
+  });
+
+  // OSC 52 "set clipboard": Claude Code copies what you drag-select this way.
+  // Writes only (a "?" read request is ignored), capped, and never from saved
+  // history being replayed.
+  term.parser.registerOscHandler(52, (data) => {
+    if (replaying) return true;
+    const b64 = data.slice(data.indexOf(";") + 1);
+    if (!b64 || b64 === "?" || b64.length > 4 * 1024 * 1024) return true;
+    try {
+      const text = new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
+      if (text) navigator.clipboard.writeText(text).catch(() => {});
+    } catch { /* not base64 */ }
+    return true;
   });
 
   t = { term, fit, el, lastSize: "" };

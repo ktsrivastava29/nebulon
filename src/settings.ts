@@ -37,6 +37,8 @@ export function settingsDialog(startTab = "general") {
   const sb = h("input", { type: "number", min: 1, max: 256, value: String(Math.round(s.scrollbackMaxBytes / 1048576)) });
   const restore = select([["skipDangerous", "Restart running sessions, keep skip-permission ones paused"], ["all", "Restart all running sessions"], ["none", "Restore layout & history only"]], s.restorePolicy);
   const confirmDel = check(s.confirmOnDelete, "Confirm before deleting", "Ask before deleting sessions and clusters.");
+  const copySel = check(s.copyOnSelect ?? false, "Copy on select", `Selecting text in a shell copies it right away, without ${store.snap.platform.os === "macos" ? "⌘C" : "Ctrl+Shift+C"}. (In Claude sessions, dragging uses Claude's own selection, which is always copied.)`);
+  const autoCopy = check(s.autoCopyResponses ?? false, "Auto-copy Claude's answers", "When Claude finishes, its answer goes to the clipboard with formatting, as with the copy button. This replaces whatever you had copied, also when Nebulon is in the background.");
   const linkSel = select([["", "Ask on the next link"], [currentKey(), "Loading browsers…"]], currentKey());
   api.listBrowsers().then((bs) => {
     const opts = linkOptions(bs);
@@ -49,7 +51,8 @@ export function settingsDialog(startTab = "general") {
     section("Claude Code",
       h("div", { class: "grid2" }, field("Claude command", claudeCmd, p.claudePath ? `Found: ${p.claudePath}` : "⚠ not found on PATH — set a full path"), field("Default shell", shell)),
       field("After restart / reboot", restore)),
-    section("Behavior", field("Scrollback kept on disk (MB per session)", sb), confirmDel.el));
+    section("Behavior", field("Scrollback kept on disk (MB per session)", sb), confirmDel.el),
+    section("Copying", copySel.el, autoCopy.el));
 
   // ---- Links
   const appLinks = select([["system", "System default browser"], ["same", "Same as links in sessions"]], s.appLinksUseLinkBrowser ? "same" : "system");
@@ -267,6 +270,8 @@ export function settingsDialog(startTab = "general") {
         notify: { needsInput: nInput.input.checked, finished: nDone.input.checked, errors: nErr.input.checked },
         appearance: a,
         appLinksUseLinkBrowser: appLinks.value === "same",
+        copyOnSelect: copySel.input.checked,
+        autoCopyResponses: autoCopy.input.checked,
         linkBrowser: linkSel.value ? (() => { const [browser, profile] = linkSel.value.split("|"); return { browser, profile: profile || null }; })() : null,
       };
       await api.updateSettings(next);
