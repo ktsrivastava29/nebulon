@@ -17,7 +17,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-latest, windows-latest]
+        # Release commits skip the macOS test: the release workflow builds for
+        # macOS right after (tagged), and GitHub's free macOS machines are
+        # scarce: three macOS jobs at once left builds waiting until cancelled.
+        os: ${{ startsWith(github.event.head_commit.message, 'Release ') && fromJSON('["ubuntu-22.04", "windows-latest"]') || fromJSON('["ubuntu-22.04", "macos-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
