@@ -4,6 +4,11 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.2.8] - 2026-12-19
+
+### Added
+- Shift+Enter adds a new line instead of sending, like iTerm2 set up for Claude Code: write several lines, then press Enter to send them together. Works in Claude's prompt (any system), in PowerShell on Windows, and in zsh / fish on macOS and Linux. Turn it off in Settings → General → Behavior.
+
 ## [0.2.7] - 2026-12-18
 
 ### Added

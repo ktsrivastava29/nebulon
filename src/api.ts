@@ -77,6 +77,7 @@ export interface Settings {
   copyOnSelect?: boolean;
   autoCopyResponses?: boolean;
   clickToMoveCursor?: boolean;
+  shiftEnterNewline?: boolean;
   notify?: { needsInput: boolean; finished: boolean; errors: boolean };
   scrollbackMaxBytes: number;
   passSessionName: boolean;

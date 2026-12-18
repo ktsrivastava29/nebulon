@@ -72,6 +72,18 @@ export function getTerm(id: string): Term {
   term.open(el);
 
   term.attachCustomKeyEventHandler((e) => {
+    // Shift+Enter: a new line instead of sending (Settings → General → Behavior).
+    // Terminals send Enter and Shift+Enter alike, so send what each program
+    // reads as "new line": ESC+Enter for Claude (its Alt+Enter) and for
+    // zsh/fish; on Windows shells a real Shift+Enter key event in ConPTY's
+    // win32-input-mode, which PowerShell treats as "add line".
+    if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && store.ws.settings.shiftEnterNewline !== false) {
+      if (e.type === "keydown" && !replaying) {
+        const winShell = store.snap.platform.os === "windows" && store.session(id)?.kind !== "claude";
+        api.write(id, winShell ? "\x1b[13;28;13;1;16;1_\x1b[13;28;13;0;16;1_" : "\x1b\r").catch(() => {});
+      }
+      return false; // also keeps xterm from sending its own Enter
+    }
     if (e.type !== "keydown") return true;
     const k = e.key.toLowerCase();
     const copyPaste = isMac ? e.metaKey : e.ctrlKey && e.shiftKey;

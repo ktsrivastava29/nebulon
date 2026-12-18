@@ -254,6 +254,8 @@ pub struct Settings {
     pub auto_copy_responses: bool,
     /// Clicking on the line you're typing moves the cursor there.
     pub click_to_move_cursor: bool,
+    /// Shift+Enter inserts a new line instead of sending.
+    pub shift_enter_newline: bool,
     pub scrollback_max_bytes: u64,
     pub pass_session_name: bool,
     pub appearance: Appearance,
@@ -347,6 +349,7 @@ impl Default for Settings {
             copy_on_select: false,
             auto_copy_responses: false,
             click_to_move_cursor: true,
+            shift_enter_newline: true,
             scrollback_max_bytes: 4 * 1024 * 1024,
             pass_session_name: true,
             appearance: Appearance::default(),

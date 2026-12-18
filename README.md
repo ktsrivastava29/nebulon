@@ -187,6 +187,7 @@ Or open **Templates** (▦) and pick **Builder + Tester**, which sets up the sam
 | `Ctrl+Alt+C` | Copy Claude's last response |
 | `Ctrl+F` | Find in session |
 | `Ctrl+Shift+T` | New terminal |
+| `Shift+Enter` | New line in Claude's prompt or a terminal (Enter sends) |
 | `Ctrl+Shift+H` | Import Claude Code conversations |
 | `Ctrl+Shift+K` | Templates |
 | `Ctrl+Shift+C / V` | Copy / paste in the terminal |

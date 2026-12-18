@@ -37,6 +37,7 @@ export function settingsDialog(startTab = "general") {
   const sb = h("input", { type: "number", min: 1, max: 256, value: String(Math.round(s.scrollbackMaxBytes / 1048576)) });
   const restore = select([["skipDangerous", "Restart running sessions, keep skip-permission ones paused"], ["all", "Restart all running sessions"], ["none", "Restore layout & history only"]], s.restorePolicy);
   const confirmDel = check(s.confirmOnDelete, "Confirm before deleting", "Ask before deleting sessions and clusters.");
+  const shiftNl = check(s.shiftEnterNewline ?? true, "Shift+Enter adds a new line", "In Claude's prompt and in terminals (PowerShell, zsh, fish): write several lines, then press Enter to send.");
   const clickMove = check(s.clickToMoveCursor ?? true, "Click to move the cursor", "Clicking on the line you're typing moves the cursor there, in shells and in Claude's prompt.");
   const copySel = check(s.copyOnSelect ?? false, "Copy on select", `Selecting text in a shell copies it right away, without ${store.snap.platform.os === "macos" ? "⌘C" : "Ctrl+Shift+C"}. (In Claude sessions, dragging uses Claude's own selection, which is always copied.)`);
   const autoCopy = check(s.autoCopyResponses ?? false, "Auto-copy Claude's answers", "When Claude finishes, its answer goes to the clipboard with formatting, as with the copy button. This replaces whatever you had copied, also when Nebulon is in the background.");
@@ -52,7 +53,7 @@ export function settingsDialog(startTab = "general") {
     section("Claude Code",
       h("div", { class: "grid2" }, field("Claude command", claudeCmd, p.claudePath ? `Found: ${p.claudePath}` : "⚠ not found on PATH — set a full path"), field("Default shell", shell)),
       field("After restart / reboot", restore)),
-    section("Behavior", field("Scrollback kept on disk (MB per session)", sb), confirmDel.el, clickMove.el),
+    section("Behavior", field("Scrollback kept on disk (MB per session)", sb), confirmDel.el, shiftNl.el, clickMove.el),
     section("Copying", copySel.el, autoCopy.el));
 
   // ---- Links
@@ -273,6 +274,7 @@ export function settingsDialog(startTab = "general") {
         appLinksUseLinkBrowser: appLinks.value === "same",
         copyOnSelect: copySel.input.checked,
         clickToMoveCursor: clickMove.input.checked,
+        shiftEnterNewline: shiftNl.input.checked,
         autoCopyResponses: autoCopy.input.checked,
         linkBrowser: linkSel.value ? (() => { const [browser, profile] = linkSel.value.split("|"); return { browser, profile: profile || null }; })() : null,
       };
