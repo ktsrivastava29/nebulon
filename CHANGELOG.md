@@ -4,6 +4,10 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.2.10] - 2026-12-19
+
+Same app as 0.2.9, which couldn't be published: GitHub refuses to create a release from a commit whose workflow files differ from the latest commit on `main`, and a CI change had landed on `main` right after 0.2.9 was tagged. See 0.2.9 for what's new.
+
 ## [0.2.9] - 2026-12-19
 
 ### Added
