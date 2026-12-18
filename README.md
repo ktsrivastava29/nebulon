@@ -188,6 +188,8 @@ Or open **Templates** (▦) and pick **Builder + Tester**, which sets up the sam
 | `Ctrl+F` | Find in session |
 | `Ctrl+Shift+T` | New terminal |
 | `Shift+Enter` | New line in Claude's prompt or a terminal (Enter sends) |
+| `Ctrl+click` a file path | Open it in your editor at that line |
+| `Ctrl+Alt+K` (`⌘K` on macOS) | Clear the screen |
 | `Ctrl+Shift+H` | Import Claude Code conversations |
 | `Ctrl+Shift+K` | Templates |
 | `Ctrl+Shift+C / V` | Copy / paste in the terminal |

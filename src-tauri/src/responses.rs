@@ -16,6 +16,8 @@ const TAIL: u64 = 12 * 1024 * 1024;
 pub struct Response {
     /// The prompt it answered (one line, shortened), if known.
     pub prompt: Option<String>,
+    /// The whole prompt, for exporting the conversation.
+    pub prompt_full: Option<String>,
     /// Everything Claude wrote in that turn, in Markdown.
     pub text: String,
     /// ISO timestamp of the last part.
@@ -51,8 +53,9 @@ fn read_tail(path: &Path) -> String {
     }
 }
 
-/// A real prompt typed by the user (not a tool result, command or system note).
-fn prompt_of(o: &Value) -> Option<String> {
+/// A real prompt typed by the user (not a tool result, command or system
+/// note): (one shortened line, the whole text).
+fn prompt_of(o: &Value) -> Option<(String, String)> {
     if o.get("type").and_then(Value::as_str) != Some("user") || o.get("isSidechain").and_then(Value::as_bool) == Some(true) {
         return None;
     }
@@ -75,7 +78,8 @@ fn prompt_of(o: &Value) -> Option<String> {
         return None;
     }
     let line: String = t.split_whitespace().collect::<Vec<_>>().join(" ");
-    Some(if line.chars().count() > 140 { format!("{}…", line.chars().take(140).collect::<String>()) } else { line })
+    let short = if line.chars().count() > 140 { format!("{}…", line.chars().take(140).collect::<String>()) } else { line };
+    Some((short, t.to_string()))
 }
 
 fn assistant_text(o: &Value) -> Option<String> {
@@ -97,7 +101,7 @@ fn assistant_text(o: &Value) -> Option<String> {
 /// skipped, the text around them is kept).
 pub fn parse(jsonl: &str) -> Vec<Response> {
     let mut out: Vec<Response> = vec![];
-    let mut prompt: Option<String> = None;
+    let mut prompt: Option<(String, String)> = None;
     let mut cur: Option<Response> = None;
     for line in jsonl.lines() {
         let Ok(o) = serde_json::from_str::<Value>(line) else { continue };
@@ -114,7 +118,7 @@ pub fn parse(jsonl: &str) -> Vec<Response> {
                     r.text.push_str(&t);
                     r.at = at.or(r.at.take());
                 }
-                None => cur = Some(Response { prompt: prompt.clone(), text: t, at }),
+                None => cur = Some(Response { prompt: prompt.as_ref().map(|p| p.0.clone()), prompt_full: prompt.as_ref().map(|p| p.1.clone()), text: t, at }),
             }
         }
     }
@@ -164,6 +168,7 @@ mod tests {
         assert_eq!(r[0].text, "Let me check.\n\n## Answer\n```rust\nfn x() {}\n```");
         assert_eq!(r[0].at.as_deref(), Some("T2"));
         assert_eq!(r[1].prompt.as_deref(), Some("second one"));
+        assert_eq!(r[1].prompt_full.as_deref(), Some("second   one"));
         assert_eq!(r[1].text, "Done.");
     }
 

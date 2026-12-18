@@ -78,6 +78,9 @@ export interface Settings {
   autoCopyResponses?: boolean;
   clickToMoveCursor?: boolean;
   shiftEnterNewline?: boolean;
+  editorCommand?: string | null;
+  gpuRendering?: boolean;
+  scrollbackLines?: number;
   notify?: { needsInput: boolean; finished: boolean; errors: boolean };
   scrollbackMaxBytes: number;
   passSessionName: boolean;
@@ -153,7 +156,7 @@ export interface NewSession {
   resumeId?: string | null;
 }
 
-export interface ClaudeResponse { prompt: string | null; text: string; at: string | null }
+export interface ClaudeResponse { prompt: string | null; promptFull?: string | null; text: string; at: string | null }
 export interface LinkBrowser { browser: string; profile: string | null }
 export interface BrowserInfo { id: string; name: string; profiles: { dir: string; name: string }[] }
 export interface UpdateInfo { current: string; latest: string; available: boolean; notes: string; url: string; canInstall: boolean }
@@ -185,6 +188,9 @@ export const api = {
   },
   openUrl: (url: string, app = false) => invoke<void>("open_url", { url, app }),
   listBrowsers: () => invoke<BrowserInfo[]>("list_browsers"),
+  existingPaths: (id: string, paths: string[]) => invoke<boolean[]>("existing_paths", { id, paths }),
+  openPath: (id: string, path: string, line: number | null, col: number | null) => invoke<string>("open_path", { id, path, line, col }),
+  saveText: (path: string, text: string) => invoke<void>("save_text", { path, text }),
   sessionResponses: (id: string, limit = 1) => invoke<ClaudeResponse[]>("session_responses", { id, limit }),
   sessionChanges: (id: string) => invoke<SessionChanges>("session_changes", { id }),
   fileDiff: (id: string, path: string) => invoke<FileDiff>("file_diff", { id, path }),

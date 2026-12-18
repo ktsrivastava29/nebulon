@@ -7,7 +7,7 @@ import { renderSidebar, newClusterPrompt } from "./sidebar";
 import { renderMain, refreshPaneChrome, viewKey, focusTerm, renderStatusBar } from "./views";
 import { newSessionDialog, forwardDialog, templatesDialog } from "./dialogs";
 import { settingsDialog } from "./settings";
-import { configureTerminals } from "./terminals";
+import { configureTerminals, clearTerm, applyTerminalSettings } from "./terminals";
 import { applyAppearance, DEFAULT_APPEARANCE } from "./themes";
 import { actionFor, setOverrides } from "./keys";
 import { openPalette, registerActions, runAction } from "./palette";
@@ -68,6 +68,7 @@ async function boot() {
   let lastKey = "";
   const render = () => {
     setOverrides(store.ws.settings.keybindings ?? {});
+    applyTerminalSettings();
     syncAppearance();
     applySidebar();
     renderSidebar(sidebar);
@@ -208,6 +209,7 @@ async function boot() {
     toggleNotes: () => toggleNotes(),
     sideQuestion: () => toggleBtw(),
     find: () => openFind(focusedId()),
+    clearScreen: () => { const c = focusedId(); if (c) clearTerm(c); },
     copyResponse: () => { const c = focusedId(); if (c && store.session(c)?.kind === "claude") void copyLastResponse(c); },
     importConversations: () => importConversations(),
     nextSession: () => cycle(1),

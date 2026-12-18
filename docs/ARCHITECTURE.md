@@ -73,6 +73,7 @@ Each lives in its own module, reads or writes only its own folder under the data
 | `browsers.rs` | Finds installed browsers per OS and Chromium profiles (from `Local State`); opens links with the chosen browser/profile by starting it directly (`--profile-directory=` validated, URL must be http/https), or the system default. | none (choice in settings) |
 | `screen.rs` | Instant status from a Claude session's output, next to its hooks: terminal title spinner (working) / ✳ (ready), the permission box (needs approval), "Interrupted · What should Claude do instead?" (Esc fires no Stop hook). Matches visible text (cursor moves → spaces). | none |
 | `responses.rs` | Claude's responses for "Copy response": reads the end (12 MB) of the session's transcript, groups assistant text between real prompts (skips tool calls, thinking, sidechains). Read-only. The UI writes Markdown as text/plain and `marked`-rendered HTML as text/html. | none |
+| `files.rs` | Ctrl/⌘+clicked file paths from terminal output: resolved against the session folder, must exist, opened in VS Code/Cursor (`-g file:line:col`) or the default app; executables are only revealed. Also writes text to a path picked in a save dialog. | none |
 | `attachments.rs` | Pasted or dropped files (the webview has bytes, not paths) saved with a sanitised name; deleted after 7 days. | `attachments/` |
 
 ## Persistence protocol (`store.rs`, `scrollback.rs`)

@@ -247,11 +247,14 @@ pub fn open_folder(dir: &Path) -> anyhow::Result<()> {
 
 /// Open a file with its default app (caller must refuse executables).
 pub fn open_file(path: &Path) -> anyhow::Result<()> {
+    // explorer.exe opens a file with its default app, including Microsoft
+    // Store apps (Windows 11 Notepad, Photos), which ShellExec_RunDLL silently
+    // ignored. It doesn't accept the \\?\ prefix that canonicalize adds.
     #[cfg(windows)]
     let mut cmd = {
-        use std::os::windows::process::CommandExt;
-        let mut c = Command::new("rundll32.exe");
-        c.arg("shell32.dll,ShellExec_RunDLL").arg(path).creation_flags(0x0800_0000);
+        let shown = path.to_string_lossy();
+        let mut c = Command::new("explorer.exe");
+        c.arg(shown.strip_prefix(r"\\?\").unwrap_or(&shown));
         c
     };
     #[cfg(target_os = "macos")]

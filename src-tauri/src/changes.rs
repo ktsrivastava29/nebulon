@@ -358,6 +358,7 @@ pub fn is_executable(path: &str) -> bool {
         ext.as_str(),
         "exe" | "com" | "bat" | "cmd" | "ps1" | "psm1" | "vbs" | "vbe" | "js" | "jse" | "wsf" | "wsh" | "msi" | "msp" | "scr"
             | "lnk" | "pif" | "cpl" | "hta" | "jar" | "reg" | "app" | "command" | "sh" | "desktop" | "appimage" | "run" | "url"
+            | "py" | "pyw" | "pyz" | "pl" | "rb" | "tcl" | "applescript" | "scpt" | "workflow" | "action" | "bash" | "zsh" | "fish" | "csh"
     )
 }
 

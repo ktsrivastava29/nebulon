@@ -256,6 +256,13 @@ pub struct Settings {
     pub click_to_move_cursor: bool,
     /// Shift+Enter inserts a new line instead of sending.
     pub shift_enter_newline: bool,
+    /// Editor for Ctrl/⌘+clicked file paths: None = VS Code/Cursor if
+    /// installed, "default" = the system's default app, or a command.
+    pub editor_command: Option<String>,
+    /// Draw terminals with the GPU (WebGL).
+    pub gpu_rendering: bool,
+    /// Lines each terminal keeps for scrolling back.
+    pub scrollback_lines: u32,
     pub scrollback_max_bytes: u64,
     pub pass_session_name: bool,
     pub appearance: Appearance,
@@ -350,6 +357,9 @@ impl Default for Settings {
             auto_copy_responses: false,
             click_to_move_cursor: true,
             shift_enter_newline: true,
+            editor_command: None,
+            gpu_rendering: true,
+            scrollback_lines: 10_000,
             scrollback_max_bytes: 4 * 1024 * 1024,
             pass_session_name: true,
             appearance: Appearance::default(),

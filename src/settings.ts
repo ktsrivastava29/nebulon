@@ -37,6 +37,8 @@ export function settingsDialog(startTab = "general") {
   const sb = h("input", { type: "number", min: 1, max: 256, value: String(Math.round(s.scrollbackMaxBytes / 1048576)) });
   const restore = select([["skipDangerous", "Restart running sessions, keep skip-permission ones paused"], ["all", "Restart all running sessions"], ["none", "Restore layout & history only"]], s.restorePolicy);
   const confirmDel = check(s.confirmOnDelete, "Confirm before deleting", "Ask before deleting sessions and clusters.");
+  const gpu = check(s.gpuRendering ?? true, "Draw terminals with the GPU", "Smoother with lots of output. Turn off if text looks wrong; applies to terminals opened after saving (or restart Nebulon).");
+  const lines = h("input", { type: "number", min: 1000, max: 200000, step: 1000, value: String(s.scrollbackLines ?? 10000) }) as HTMLInputElement;
   const shiftNl = check(s.shiftEnterNewline ?? true, "Shift+Enter adds a new line", "In Claude's prompt and in terminals (PowerShell, zsh, fish): write several lines, then press Enter to send.");
   const clickMove = check(s.clickToMoveCursor ?? true, "Click to move the cursor", "Clicking on the line you're typing moves the cursor there, in shells and in Claude's prompt.");
   const copySel = check(s.copyOnSelect ?? false, "Copy on select", `Selecting text in a shell copies it right away, without ${store.snap.platform.os === "macos" ? "⌘C" : "Ctrl+Shift+C"}. (In Claude sessions, dragging uses Claude's own selection, which is always copied.)`);
@@ -53,17 +55,28 @@ export function settingsDialog(startTab = "general") {
     section("Claude Code",
       h("div", { class: "grid2" }, field("Claude command", claudeCmd, p.claudePath ? `Found: ${p.claudePath}` : "⚠ not found on PATH — set a full path"), field("Default shell", shell)),
       field("After restart / reboot", restore)),
-    section("Behavior", field("Scrollback kept on disk (MB per session)", sb), confirmDel.el, shiftNl.el, clickMove.el),
+    section("Behavior", field("Scrollback kept on disk (MB per session)", sb), confirmDel.el, shiftNl.el, clickMove.el, gpu.el,
+      field("Lines kept for scrolling back, per terminal", lines, "Between 1,000 and 200,000. More lines use more memory.")),
     section("Copying", copySel.el, autoCopy.el));
 
   // ---- Links
   const appLinks = select([["system", "System default browser"], ["same", "Same as links in sessions"]], s.appLinksUseLinkBrowser ? "same" : "system");
+  const ed = s.editorCommand ?? null;
+  const known = ed === null || ["code", "cursor", "default"].includes(ed);
+  const editorSel = select([["auto", "VS Code or Cursor, whichever is installed"], ["code", "VS Code"], ["cursor", "Cursor"], ["default", "The file's default app"], ["custom", "Another editor…"]], ed === null ? "auto" : known ? ed : "custom");
+  const editorCustom = h("input", { type: "text", placeholder: "command that accepts -g file:line, e.g. codium", spellcheck: false, value: known ? "" : ed ?? "" }) as HTMLInputElement;
+  const syncEd = () => editorCustom.classList.toggle("hidden", editorSel.value !== "custom");
+  editorSel.addEventListener("change", syncEd);
+  syncEd();
   const links = h("div", { class: "form" },
     section("Links in sessions",
       field("Open with", linkSel, "Links Claude or a shell prints, when you click them. Pick a Chrome, Edge or Brave profile to keep work and personal browsing apart. “Ask on the next link” shows the choice again."),
     ),
     section("Nebulon's own links",
-      field("Open with", appLinks, "What's new, GitHub and the download page. These never ask.")));
+      field("Open with", appLinks, "What's new, GitHub and the download page. These never ask.")),
+    section("File paths in output",
+      field("Open with", editorSel, `${store.snap.platform.os === "macos" ? "⌘" : "Ctrl"}+click a path like src/app.ts:42 in a session to open it at that line. Scripts and programs are only shown in the file manager, never run.`),
+      editorCustom));
 
   // ---- Appearance (live)
   const themeGrid = h("div", { class: "theme-grid" });
@@ -275,6 +288,9 @@ export function settingsDialog(startTab = "general") {
         copyOnSelect: copySel.input.checked,
         clickToMoveCursor: clickMove.input.checked,
         shiftEnterNewline: shiftNl.input.checked,
+        gpuRendering: gpu.input.checked,
+        scrollbackLines: Math.max(1000, Math.min(200000, Number(lines.value) || 10000)),
+        editorCommand: editorSel.value === "auto" ? null : editorSel.value === "custom" ? (editorCustom.value.trim() || null) : editorSel.value,
         autoCopyResponses: autoCopy.input.checked,
         linkBrowser: linkSel.value ? (() => { const [browser, profile] = linkSel.value.split("|"); return { browser, profile: profile || null }; })() : null,
       };

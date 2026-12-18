@@ -414,3 +414,30 @@ pub async fn session_responses(core: C<'_>, id: String, limit: Option<usize>) ->
     .await
     .map_err(|err| err.to_string())?
 }
+
+// ---- file paths in terminal output, saving
+
+fn session_cwd(core: &crate::core::Core, id: &str) -> Res<String> {
+    core.workspace().sessions.into_iter().find(|s| s.id == id).map(|s| s.cwd).ok_or_else(|| "session not found".to_string())
+}
+
+/// Which of these paths (from a session's output) are existing files.
+#[tauri::command]
+pub async fn existing_paths(core: C<'_>, id: String, paths: Vec<String>) -> Res<Vec<bool>> {
+    let cwd = session_cwd(&core, &id)?;
+    Ok(crate::files::existing(&cwd, &core.env.home, &paths))
+}
+
+/// Open a file path clicked in a session's output, at a line.
+#[tauri::command]
+pub async fn open_path(core: C<'_>, id: String, path: String, line: Option<u32>, col: Option<u32>) -> Res<String> {
+    let cwd = session_cwd(&core, &id)?;
+    let ed = core.workspace().settings.editor_command;
+    crate::files::open_at(&cwd, &core.env.home, &core.env.path_env, ed.as_deref(), &path, line, col).map(String::from).map_err(e)
+}
+
+/// Write text to a file chosen in a save dialog.
+#[tauri::command]
+pub async fn save_text(path: String, text: String) -> Res<()> {
+    crate::files::save_text(&path, &text).map_err(e)
+}

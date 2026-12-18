@@ -21,6 +21,7 @@ pub mod conflict;
 pub mod control;
 pub mod core;
 pub mod diag;
+pub mod files;
 pub mod history;
 pub mod model;
 pub mod notes;
@@ -160,6 +161,9 @@ pub fn run() {
             commands::delete_template,
             commands::check_update,
             commands::list_browsers,
+            commands::existing_paths,
+            commands::open_path,
+            commands::save_text,
             commands::session_responses,
             commands::side_question,
             commands::save_attachment,

@@ -5,6 +5,8 @@ import { Terminal, ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { SearchAddon } from "@xterm/addon-search";
+import { WebglAddon } from "@xterm/addon-webgl";
+import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { api, Appearance } from "./api";
 import { toast, errMsg } from "./ui";
 import { TERMINAL_FONT_FALLBACK, DEFAULT_APPEARANCE } from "./themes";
@@ -51,7 +53,7 @@ export function getTerm(id: string): Term {
   let t = terms.get(id);
   if (t) return t;
   const term = new Terminal({
-    ...options(), scrollback: 10000, allowTransparency: false, macOptionIsMeta: true,
+    ...options(), scrollback: scrollbackLines(), allowTransparency: false, macOptionIsMeta: true,
     // When a program uses the mouse (Claude Code does), holding Option (macOS)
     // or Shift (elsewhere) while dragging still selects text.
     macOptionClickForcesSelection: true,
@@ -70,6 +72,18 @@ export function getTerm(id: string): Term {
   const el = document.createElement("div");
   el.className = "term-host";
   term.open(el);
+  // Emoji and other wide characters take the right number of cells.
+  term.loadAddon(new Unicode11Addon());
+  term.unicode.activeVersion = "11";
+  // Draw with the GPU; fall back to the normal renderer if WebGL is missing or lost.
+  if (store.ws.settings.gpuRendering !== false) {
+    try {
+      const gl = new WebglAddon();
+      gl.onContextLoss(() => gl.dispose());
+      term.loadAddon(gl);
+    } catch { /* no WebGL: the DOM renderer keeps working */ }
+  }
+  registerFileLinks(id, term);
 
   term.attachCustomKeyEventHandler((e) => {
     // Shift+Enter: a new line instead of sending (Settings → General → Behavior).
@@ -298,6 +312,96 @@ export function resyncScroll(id: string) {
   const y = buf.viewportY;
   t.term.scrollToLine(y > 0 ? y - 1 : y + 1);
   t.term.scrollToLine(y);
+}
+
+function scrollbackLines(): number {
+  const n = Number(store.ws.settings.scrollbackLines ?? 10000);
+  return Number.isFinite(n) ? Math.max(1000, Math.min(200000, Math.round(n))) : 10000;
+}
+
+/** Apply settings that live terminals can change on the fly. */
+export function applyTerminalSettings() {
+  const lines = scrollbackLines();
+  for (const t of terms.values()) if (t.term.options.scrollback !== lines) t.term.options.scrollback = lines;
+}
+
+/** All text a terminal holds (scrollback and screen). */
+export function terminalText(id: string): string {
+  const t = terms.get(id);
+  if (!t) return "";
+  const buf = t.term.buffer.active;
+  const out: string[] = [];
+  for (let y = 0; y < buf.length; y++) {
+    const line = buf.getLine(y);
+    if (!line) continue;
+    const s = line.translateToString(true);
+    if (line.isWrapped && out.length) out[out.length - 1] += s; else out.push(s);
+  }
+  while (out.length && !out[out.length - 1].trim()) out.pop();
+  return out.join("\n") + "\n";
+}
+
+// File paths in output: "src/views.ts:42", "C:\\x\\y.rs:10:5", "~/notes.md".
+// Ctrl+click (⌘+click on macOS) opens the file in the editor at that line.
+// Only paths that exist (relative to the session's folder) become links.
+const PATH_RE = /(?<![\w/\\.:@-])((?:[A-Za-z]:[\\/]|~[\\/]|\.{1,2}[\\/]|\/)?(?:[\w.@+-]+[\\/])*[\w@+-][\w.@+-]*\.[A-Za-z][A-Za-z0-9]{0,7})(?::(\d+))?(?::(\d+))?/g;
+const existsCache = new Map<string, { ok: boolean; at: number }>();
+
+/** The file path (and line/col) at a cell of a buffer line, if any. */
+function pathAt(text: string, col: number): { path: string; line: number | null; col: number | null } | null {
+  for (const m of text.matchAll(PATH_RE)) {
+    const start = m.index ?? 0;
+    if (col < start || col >= start + m[0].length) continue;
+    if (text.slice(Math.max(0, start - 3), start).endsWith("://")) return null;
+    return { path: m[1], line: m[2] ? Number(m[2]) : null, col: m[3] ? Number(m[3]) : null };
+  }
+  return null;
+}
+
+function registerFileLinks(id: string, term: Terminal) {
+  // Ctrl+click (⌘+click on macOS) a path to open it in the editor.
+  term.element?.addEventListener("mouseup", (e) => {
+    if (e.button !== 0 || !(isMac ? e.metaKey : e.ctrlKey)) return;
+    const screen = term.element?.querySelector(".xterm-screen") as HTMLElement | null;
+    if (!screen) return;
+    const r = screen.getBoundingClientRect();
+    const col = Math.floor((e.clientX - r.left) / (r.width / term.cols));
+    const row = Math.floor((e.clientY - r.top) / (r.height / term.rows));
+    if (col < 0 || row < 0 || col >= term.cols || row >= term.rows) return;
+    const buf = term.buffer.active;
+    const text = buf.getLine(buf.viewportY + row)?.translateToString(true) ?? "";
+    const hit = pathAt(text, col);
+    if (!hit) return;
+    e.preventDefault();
+    api.openPath(id, hit.path, hit.line, hit.col).catch((err) => toast(errMsg(err), "warn"));
+  }, true);
+
+  term.registerLinkProvider({
+    provideLinks(y, callback) {
+      const line = term.buffer.active.getLine(y - 1)?.translateToString(true) ?? "";
+      const found = [...line.matchAll(PATH_RE)].filter((m) => !line.slice(Math.max(0, (m.index ?? 0) - 3), m.index).endsWith("://")).slice(0, 20);
+      if (!found.length) { callback(undefined); return; }
+      const now = Date.now();
+      const unknown = [...new Set(found.map((m) => m[1]).filter((p) => { const c = existsCache.get(id + "\0" + p); return !c || now - c.at > 30000; }))];
+      const build = () => callback(found.filter((m) => existsCache.get(id + "\0" + m[1])?.ok).map((m) => {
+        const start = (m.index ?? 0) + 1;
+        return {
+          range: { start: { x: start, y }, end: { x: start + m[0].length - 1, y } },
+          text: m[0],
+          decorations: { underline: true, pointerCursor: true },
+          // Opening is done by the Ctrl/⌘+click listener below, which reads the
+          // text under the pointer itself (xterm only activates a link that
+          // it had already looked up before the click).
+          activate: () => {},
+        };
+      }));
+      if (!unknown.length) { build(); return; }
+      api.existingPaths(id, unknown).then((oks) => {
+        unknown.forEach((p, i) => existsCache.set(id + "\0" + p, { ok: !!oks[i], at: now }));
+        build();
+      }).catch(() => callback(undefined));
+    },
+  });
 }
 
 export function scheduleFit(id: string) {

@@ -16,6 +16,8 @@ export const ACTIONS = {
   sideQuestion: { label: "Side question (btw)", combo: "Mod+Shift+Y" },
   copyResponse: { label: "Copy Claude's last response", combo: "Mod+Alt+C" },
   find: { label: "Find in session", combo: "Mod+F" },
+  // Plain Ctrl+K deletes to the end of the line in shells and Claude, so only macOS uses ⌘K.
+  clearScreen: { label: "Clear the screen", combo: navigator.platform.toLowerCase().includes("mac") ? "Mod+K" : "Mod+Alt+K" },
   importConversations: { label: "Import Claude Code conversations", combo: "Mod+Shift+H" },
   nextSession: { label: "Next session", combo: "Mod+Shift+ArrowDown" },
   prevSession: { label: "Previous session", combo: "Mod+Shift+ArrowUp" },

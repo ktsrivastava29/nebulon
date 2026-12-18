@@ -12,6 +12,7 @@ import { clearTerm, disposeTerm } from "./terminals";
 import { comboFor, pretty } from "./keys";
 import { modelMenu, claudeMenu } from "./models";
 import { copyLastResponse, copyResponseDialog } from "./copyresp";
+import { saveOutput, exportConversation } from "./saving";
 import { focusPane } from "./views";
 
 const run = (p: Promise<unknown>) => p.catch((e) => toast(errMsg(e), "error", 7000));
@@ -149,7 +150,9 @@ export function sessionMenu(s: SessionSpec): MenuItem[] {
       { label: "Claude", icon: "layers", submenu: claudeMenu(s) },
       { label: "Copy last response", icon: "copy", hint: pretty(comboFor("copyResponse")), onClick: () => copyLastResponse(s.id) },
       { label: "Copy a response…", icon: "copy", onClick: () => copyResponseDialog(s.id) },
+      { label: "Export conversation…", icon: "note", onClick: () => exportConversation(s.id) },
     ] : []),
+    { label: "Save output to a file…", icon: "import", onClick: () => saveOutput(s.id) },
     { sep: true },
     st.running ? { label: "Stop", icon: "stop", onClick: () => run(api.stop(s.id)) } : { label: "Start", icon: "play", onClick: () => run(api.start(s.id)) },
     { label: s.kind === "claude" ? "Restart (resume conversation)" : "Restart", icon: "restart", onClick: () => run(api.restart(s.id, false)) },

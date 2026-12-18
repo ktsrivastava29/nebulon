@@ -4,6 +4,21 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.2.9] - 2026-12-19
+
+### Added
+- Ctrl+click (⌘+click on macOS) a file path in a session, such as `src/app.ts:42`, to open it in your editor at that line. Paths are underlined when they exist in the session's folder. Uses VS Code or Cursor when installed, or the file's default app; choose in Settings → Links → File paths in output. Scripts and programs are only shown in the file manager, never run.
+- Clear the screen with ⌘K on macOS, Ctrl+Alt+K elsewhere (plain Ctrl+K stays "delete to end of line" for shells and Claude).
+- Save a session's output to a text file, and export a Claude conversation (your prompts and Claude's answers) as Markdown, from the session menu.
+- Settings → General → Behavior: lines kept for scrolling back per terminal (was fixed at 10,000), and GPU drawing on/off.
+
+### Changed
+- Terminals are drawn with the GPU (WebGL), which keeps big outputs smooth; Nebulon falls back to normal drawing when WebGL isn't available.
+- Emoji and other wide characters take the right width, so lines with ✅ or 👍 no longer shift.
+
+### Fixed
+- Windows: opening a file with its default app did nothing when that app came from the Microsoft Store (such as Windows 11 Notepad). This also affected "Open" in the Changes panel.
+
 ## [0.2.8] - 2026-12-19
 
 ### Added
