@@ -60,6 +60,7 @@ Nebulon is a terminal multiplexer built for that workflow:
 - **Bring your existing Claude conversations.** Already using Claude Code in a terminal or an editor? Press `Ctrl+Shift+H` (or the import button in the sidebar header). If Claude is started somewhere else while Nebulon runs, the status bar shows *Claude outside · Import*. You see every Claude Code conversation on your computer, grouped by project folder with its title and last prompt. Pick the ones you want and each becomes a Nebulon session that resumes it with its full history. Have a `claude --resume <id>` command at hand? Paste it at the top of the importer to open that conversation directly, with its options. Nothing is copied or changed; Nebulon only reads Claude Code's own records.
 - **Notes.** Press `Ctrl+Shift+O` (or click *Notes* in the status bar) for a scratchpad beside your terminals: jot down whatever comes to mind while you work, without opening another app. Notes are saved as you type, searchable, pinnable, and kept as plain `.md` files you can open anywhere.
 - **Attach files.** Click the paperclip on a Claude session to pick files, drop files onto its terminal, or paste a screenshot with `Ctrl+V`. Their paths go into the prompt and images arrive as images (`[Image #1]`).
+- **Speak instead of typing.** Click the mic on a session (Ctrl+Shift+D) and talk; the words go into the prompt for you to check. Speech is turned into text on your computer with Whisper, never sent anywhere.
 - **Plain terminals too.** Next to Claude sessions, open a normal terminal (bash, zsh, PowerShell…) with the terminal button or Ctrl+Shift+T. Terminals are saved and come back after a restart, in the same folder, with their output.
 - **Copy responses with formatting.** The copy button on a Claude session (Ctrl+Alt+C) copies Claude's last answer as written: Docs, Notion and email keep headings, lists and code; editors and Slack get Markdown. Right-click it for older answers or plain text. Optional in *Settings → General → Copying*: copy on select, and auto-copy every answer when Claude finishes.
 - **Find (Ctrl+F / ⌘F).** Search a session with every match highlighted. In Claude sessions, *Whole conversation* searches every prompt and response, even ones no longer on screen.
@@ -156,7 +157,8 @@ Nebulon itself only connects to the internet to check GitHub for updates; your s
 ### Build from source
 
 ```bash
-# prerequisites: Rust (stable), Node 20+, and on Linux: libwebkit2gtk-4.1-dev librsvg2-dev
+# prerequisites: Rust (stable), Node 20+, CMake and libclang (for whisper.cpp),
+# and on Linux: libwebkit2gtk-4.1-dev librsvg2-dev libasound2-dev
 git clone https://github.com/ktsrivastava29/nebulon && cd nebulon
 npm install
 npm run app:dev      # run with hot reload
@@ -187,6 +189,7 @@ Or open **Templates** (▦) and pick **Builder + Tester**, which sets up the sam
 | `Ctrl+Alt+C` | Copy Claude's last response |
 | `Ctrl+F` | Find in session |
 | `Ctrl+Shift+T` | New terminal |
+| `Ctrl+Shift+D` | Speak (speech to text) |
 | `Shift+Enter` | New line in Claude's prompt or a terminal (Enter sends) |
 | `Ctrl+click` a file path | Open it in your editor at that line |
 | `Ctrl+Alt+K` (`⌘K` on macOS) | Clear the screen |

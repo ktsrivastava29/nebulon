@@ -4,6 +4,12 @@ All notable changes are documented here. Format: [Keep a Changelog](https://keep
 
 ## [Unreleased]
 
+## [0.2.11] - 2027-01-01
+
+### Added
+- Speech to text, fully on your computer. Click the mic on a session (or press Ctrl+Shift+D / ⌘⇧D) and talk; click again or press Done when you're finished, and the words go into the prompt for you to check. Nothing is sent until you press Enter, and Esc cancels. It uses the open-source Whisper model running inside Nebulon (on the GPU with Apple chips); no audio or text leaves your computer. The first time, pick a model to download once (Tiny 78 MB, Base 60 MB or Small 190 MB, each checked against its published checksum). Change the model or language in Settings → Voice.
+- macOS asks once for microphone access; allow it for Nebulon.
+
 ## [0.2.10] - 2026-12-19
 
 Same app as 0.2.9, which couldn't be published: GitHub refuses to create a release from a commit whose workflow files differ from the latest commit on `main`, and a CI change had landed on `main` right after 0.2.9 was tagged. See 0.2.9 for what's new.

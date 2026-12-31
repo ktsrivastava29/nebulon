@@ -21,6 +21,7 @@ pub mod conflict;
 pub mod control;
 pub mod core;
 pub mod diag;
+pub mod dictation;
 pub mod files;
 pub mod history;
 pub mod model;
@@ -87,6 +88,7 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .setup(|app| {
             diag::init(&data_dir());
+            app.manage(Arc::new(dictation::Dictation::default()));
             let notifier = Arc::new(osnotify::Notifier::default());
             app.manage(notifier.clone());
             let sink = Arc::new(TauriSink(app.handle().clone(), notifier));
@@ -165,6 +167,12 @@ pub fn run() {
             commands::open_path,
             commands::save_text,
             commands::session_responses,
+            commands::dictation_models,
+            commands::dictation_download,
+            commands::dictation_delete,
+            commands::dictation_start,
+            commands::dictation_stop,
+            commands::dictation_cancel,
             commands::side_question,
             commands::save_attachment,
             commands::install_update,

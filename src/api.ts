@@ -77,6 +77,8 @@ export interface Settings {
   copyOnSelect?: boolean;
   autoCopyResponses?: boolean;
   clickToMoveCursor?: boolean;
+  dictationModel?: string;
+  dictationLanguage?: string;
   shiftEnterNewline?: boolean;
   editorCommand?: string | null;
   gpuRendering?: boolean;
@@ -156,6 +158,7 @@ export interface NewSession {
   resumeId?: string | null;
 }
 
+export interface DictationModel { id: string; name: string; mb: number; note: string; downloaded: boolean }
 export interface ClaudeResponse { prompt: string | null; promptFull?: string | null; text: string; at: string | null }
 export interface LinkBrowser { browser: string; profile: string | null }
 export interface BrowserInfo { id: string; name: string; profiles: { dir: string; name: string }[] }
@@ -188,6 +191,12 @@ export const api = {
   },
   openUrl: (url: string, app = false) => invoke<void>("open_url", { url, app }),
   listBrowsers: () => invoke<BrowserInfo[]>("list_browsers"),
+  dictationModels: () => invoke<DictationModel[]>("dictation_models"),
+  dictationDownload: (id: string) => invoke<void>("dictation_download", { id }),
+  dictationDelete: (id: string) => invoke<void>("dictation_delete", { id }),
+  dictationStart: () => invoke<void>("dictation_start"),
+  dictationStop: () => invoke<string>("dictation_stop"),
+  dictationCancel: () => invoke<void>("dictation_cancel"),
   existingPaths: (id: string, paths: string[]) => invoke<boolean[]>("existing_paths", { id, paths }),
   openPath: (id: string, path: string, line: number | null, col: number | null) => invoke<string>("open_path", { id, path, line, col }),
   saveText: (path: string, text: string) => invoke<void>("save_text", { path, text }),

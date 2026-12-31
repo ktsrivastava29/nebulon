@@ -19,6 +19,7 @@ import { initFocus, appFocused } from "./osnotify";
 import { initBtw, renderBtw, toggleBtw, isOpen as btwOpen } from "./btw";
 import { copyLastResponse } from "./copyresp";
 import { openFind } from "./search";
+import { initDictation, toggleDictation } from "./dictation";
 
 // Never open in-app popup windows; links go through api.openUrl instead.
 window.open = () => null;
@@ -93,6 +94,7 @@ async function boot() {
   initChanges(changes, () => refreshPaneChrome());
   watchOutside(() => render());
   watchUpdates(() => render());
+  initDictation(() => refreshPaneChrome());
   api.onResponseCopied((id, lines) => {
     const s = store.session(id);
     toast(`Copied ${s ? s.name + "'s" : "Claude's"} answer (${lines} line${lines === 1 ? "" : "s"})`, "ok", 3000);
@@ -209,6 +211,7 @@ async function boot() {
     toggleNotes: () => toggleNotes(),
     sideQuestion: () => toggleBtw(),
     find: () => openFind(focusedId()),
+    dictate: () => void toggleDictation(focusedId()),
     clearScreen: () => { const c = focusedId(); if (c) clearTerm(c); },
     copyResponse: () => { const c = focusedId(); if (c && store.session(c)?.kind === "claude") void copyLastResponse(c); },
     importConversations: () => importConversations(),

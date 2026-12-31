@@ -264,6 +264,14 @@ export function getTerm(id: string): Term {
 
 /** Type file paths into a session's prompt (quoted when needed). Claude Code
  *  reads them; image paths become attached images. */
+/** Type text into a session's prompt as a paste (never runs it by itself). */
+export function pasteText(id: string, text: string) {
+  const t = terms.get(id);
+  if (!t || !text) return;
+  t.term.paste(text);
+  t.term.focus();
+}
+
 export function insertPaths(id: string, paths: string[]) {
   const t = terms.get(id);
   if (!t || !paths.length) return;

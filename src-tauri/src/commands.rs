@@ -441,3 +441,59 @@ pub async fn open_path(core: C<'_>, id: String, path: String, line: Option<u32>,
 pub async fn save_text(path: String, text: String) -> Res<()> {
     crate::files::save_text(&path, &text).map_err(e)
 }
+
+// ---- speech to text (all on this computer)
+
+type Dict<'a> = State<'a, Arc<crate::dictation::Dictation>>;
+
+#[tauri::command]
+pub async fn dictation_models(core: C<'_>) -> Res<Vec<crate::dictation::ModelInfo>> {
+    Ok(crate::dictation::list(&core.data_dir))
+}
+
+/// Download a speech model; progress arrives as "dictation-download" events.
+#[tauri::command]
+pub async fn dictation_download(app: tauri::AppHandle, core: C<'_>, id: String) -> Res<()> {
+    use tauri::Emitter;
+    let dir = core.data_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        crate::dictation::download(&dir, &id, |p| {
+            let _ = app.emit("dictation-download", serde_json::json!({ "id": id, "progress": p }));
+        })
+        .map_err(e)
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn dictation_delete(core: C<'_>, id: String) -> Res<()> {
+    crate::dictation::delete(&core.data_dir, &id).map_err(e)
+}
+
+/// Start listening; loudness arrives as "dictation-level" events.
+#[tauri::command]
+pub async fn dictation_start(app: tauri::AppHandle, dict: Dict<'_>) -> Res<()> {
+    use tauri::Emitter;
+    let d = dict.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || d.start(move |l| { let _ = app.emit("dictation-level", l); }).map_err(e))
+        .await
+        .map_err(|err| err.to_string())?
+}
+
+/// Stop listening and return the text.
+#[tauri::command]
+pub async fn dictation_stop(core: C<'_>, dict: Dict<'_>) -> Res<String> {
+    let d = dict.inner().clone();
+    let dir = core.data_dir.clone();
+    let s = core.workspace().settings;
+    tauri::async_runtime::spawn_blocking(move || d.stop(&dir, &s.dictation_model, &s.dictation_language).map_err(e))
+        .await
+        .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
+pub async fn dictation_cancel(dict: Dict<'_>) -> Res<()> {
+    dict.cancel();
+    Ok(())
+}

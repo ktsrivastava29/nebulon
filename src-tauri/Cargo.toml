@@ -1,6 +1,6 @@
 [package]
 name = "nebulon"
-version = "0.2.10"
+version = "0.2.11"
 description = "Lightweight terminal orchestrator for parallel Claude Code sessions"
 authors = ["Nebulon contributors"]
 license = "MIT"
@@ -41,6 +41,13 @@ flate2 = { version = "1", default-features = false, features = ["rust_backend"] 
 tauri-plugin-notification = "2"
 tauri-plugin-clipboard-manager = "2"
 pulldown-cmark = { version = "0.12", default-features = false, features = ["html"] }
+whisper-rs = "0.16"
+cpal = "0.18"
+sha2 = "0.11"
+
+# Speech to text on Apple chips runs on the GPU.
+[target.'cfg(target_os = "macos")'.dependencies]
+whisper-rs = { version = "0.16", features = ["metal"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

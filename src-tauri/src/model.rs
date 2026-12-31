@@ -254,6 +254,9 @@ pub struct Settings {
     pub auto_copy_responses: bool,
     /// Clicking on the line you're typing moves the cursor there.
     pub click_to_move_cursor: bool,
+    /// Speech-to-text model id (see dictation.rs) and language ("auto" or a code like "en").
+    pub dictation_model: String,
+    pub dictation_language: String,
     /// Shift+Enter inserts a new line instead of sending.
     pub shift_enter_newline: bool,
     /// Editor for Ctrl/⌘+clicked file paths: None = VS Code/Cursor if
@@ -356,6 +359,8 @@ impl Default for Settings {
             copy_on_select: false,
             auto_copy_responses: false,
             click_to_move_cursor: true,
+            dictation_model: if cfg!(target_os = "macos") { "base".into() } else { "tiny".into() },
+            dictation_language: "auto".into(),
             shift_enter_newline: true,
             editor_command: None,
             gpu_rendering: true,

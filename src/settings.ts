@@ -9,6 +9,7 @@ import { THEMES, applyAppearance, DEFAULT_APPEARANCE } from "./themes";
 import { configureTerminals } from "./terminals";
 import { checkForUpdates } from "./update";
 import { linkOptions, currentKey, openAppLink } from "./links";
+import { modelChooser } from "./dictation";
 import { ACTIONS, ActionId, comboFor, comboFromEvent, pretty, setOverrides } from "./keys";
 
 const EFFORTS: [string, string][] = [["", "Inherit"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Extra high"], ["max", "Max"]];
@@ -194,6 +195,18 @@ export function settingsDialog(startTab = "general") {
   const sharedOn = check(s.sharedSkills ?? true, "Share these skills with every Claude session", "Loaded with --plugin-dir; your own Claude settings and skills are untouched.");
   const skills = skillsPanel(sharedOn.el);
 
+  // ---- Voice (speech to text)
+  let pickedModel = s.dictationModel ?? "tiny";
+  const chooser = modelChooser(pickedModel, (id) => { pickedModel = id; });
+  const langSel = select([["auto", "Detect automatically"], ["en", "English"], ["hi", "Hindi"], ["es", "Spanish"], ["fr", "French"], ["de", "German"], ["pt", "Portuguese"], ["it", "Italian"], ["nl", "Dutch"], ["ru", "Russian"], ["ja", "Japanese"], ["zh", "Chinese"], ["ko", "Korean"], ["ar", "Arabic"]], s.dictationLanguage ?? "auto");
+  const voice = h("div", { class: "form" },
+    section("Speech to text",
+      h("p", { class: "muted small" }, `Click the mic on a session, or press ${pretty(comboFor("dictate"))}, and talk. Click again when you're done: the words go into the prompt for you to check, nothing is sent until you press Enter. Esc cancels.`),
+      h("p", { class: "muted small" }, "Everything happens on this computer with the open-source Whisper model. No audio or text leaves it; the only download is the model itself, once."),
+      field("Language", langSel, "“Detect automatically” works for most people. Pick yours if short phrases come out in the wrong language.")),
+    section("Model", chooser.el,
+      h("button", { class: "btn small", type: "button", onClick: () => void chooser.ensure() }, icon("import", 12), "Download the selected model")));
+
   // ---- Keyboard
   const kbRows = h("div", { class: "kb" });
   const renderKb = () => {
@@ -252,7 +265,7 @@ export function settingsDialog(startTab = "general") {
   // ---- Shell
   const tabs: [string, string, string, HTMLElement][] = [
     ["general", "General", "settings", general], ["appearance", "Appearance", "palette", appearance], ["models", "Models & tokens", "bolt", models],
-    ["safety", "Safety", "shield", safety], ["links", "Links", "link", links], ["integration", "Integration", "plug", integration], ["notifications", "Notifications", "bell", notifications], ["skills", "Skills", "sparkle", skills], ["keyboard", "Keyboard", "keyboard", keyboard], ["about", "About", "info", about],
+    ["safety", "Safety", "shield", safety], ["links", "Links", "link", links], ["integration", "Integration", "plug", integration], ["notifications", "Notifications", "bell", notifications], ["voice", "Voice", "mic", voice], ["skills", "Skills", "sparkle", skills], ["keyboard", "Keyboard", "keyboard", keyboard], ["about", "About", "info", about],
   ];
   const nav = h("nav", { class: "settings-nav" });
   const pane = h("div", { class: "settings-pane" });
@@ -287,6 +300,8 @@ export function settingsDialog(startTab = "general") {
         appLinksUseLinkBrowser: appLinks.value === "same",
         copyOnSelect: copySel.input.checked,
         clickToMoveCursor: clickMove.input.checked,
+        dictationModel: pickedModel,
+        dictationLanguage: langSel.value,
         shiftEnterNewline: shiftNl.input.checked,
         gpuRendering: gpu.input.checked,
         scrollbackLines: Math.max(1000, Math.min(200000, Number(lines.value) || 10000)),
